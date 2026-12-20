@@ -1,6 +1,12 @@
-import { app } from './app.js';
+import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
+import { createAuthRouter } from './routes/authRoutes.js';
+
+const app = createApp({
+  clientOrigin: env.clientOrigin,
+  authRouter: createAuthRouter({ jwtSecret: env.jwtSecret, jwtExpiresIn: env.jwtExpiresIn, nodeEnv: env.nodeEnv }),
+});
 
 async function startServer() {
   await connectDatabase(env.mongoUri);

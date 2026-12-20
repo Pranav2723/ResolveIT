@@ -1,8 +1,9 @@
 export class AppError extends Error {
-  constructor(message, statusCode = 500) {
+  constructor(message, statusCode = 500, { details } = {}) {
     super(message);
     this.name = 'AppError';
     this.statusCode = statusCode;
+    this.details = details;
   }
 }
 
@@ -35,5 +36,10 @@ export function errorHandler(error, _req, res, next) {
     console.error('Unhandled API error.');
   }
 
-  res.status(statusCode).json({ error: { message } });
+  const response = { error: { message } };
+  if (statusCode < 500 && Array.isArray(error?.details) && error.details.length > 0) {
+    response.error.details = error.details;
+  }
+
+  res.status(statusCode).json(response);
 }

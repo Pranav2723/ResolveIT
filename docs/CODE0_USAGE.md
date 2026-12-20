@@ -54,3 +54,96 @@ The current model preserves its existing fields, validation rules, defaults, enu
 ### Evidence
 
 Screenshots are stored in `docs/screenshots/`, including `code0-01-review-findings.png`, `code0-01-recommendations.png`, `code0-01-engineering-decisions.png`, `code0-01-suggested-code.png`, `code0-01-corrected-index-change.png`, `code0-01-rejected-index-change.png`, and `code0-01-syntax-verification.png`.
+
+## Activity 2 — Authentication Review
+
+**Date:** 20 December 2026
+
+**Phase:** Phase 3 — Authentication and authorization
+
+**Tool and provider:** CodeZero VS Code extension using OpenRouter
+
+**Review performed by:** The user, independently in VS Code
+
+**Review mode:** Read-only; CodeZero did not edit files or execute tests
+
+### Objective and scope
+
+The user requested a security and code-quality review of the Phase 3 authentication implementation. The review covered registration and role assignment, password hashing and validation, login behavior, JWT issuance and verification, rate limiting and reverse-proxy behavior, API error and response handling, account status, test coverage, and the modular architecture. The reviewed files and the original prompt are preserved in the screenshots listed below. The user's terminal verification before the follow-up hardening was 10 tests passed and JavaScript syntax checks passed; those results are separate from CodeZero's read-only review.
+
+### Findings, original recommendations, and decisions
+
+Decision summary: AUTH-05 and AUTH-15 were accepted and implemented. AUTH-03 and AUTH-09 were accepted with safer implementation details; AUTH-04 was modified to keep proxy trust off by default and require deployment-specific configuration. The invalid illustrative dummy hash shown in CodeZero's AUTH-03 example and a blanket `trustProxy: true` setting were rejected because neither is safe to copy without validation. AUTH-01, AUTH-02, AUTH-08, AUTH-11, AUTH-12, and AUTH-16 were retained as existing controls or sound design. AUTH-06, AUTH-07, AUTH-10, AUTH-13, and AUTH-14 were deferred for the reasons below.
+
+| Finding | Reported severity | CodeZero finding and original recommendation | Decision and reason |
+| --- | --- | --- | --- |
+| AUTH-01 | Informational — confirmed control | Employee-only public registration was correctly enforced. Maintain the behavior; do not accept a public `role` field. | **Retained.** Registration still assigns `employee` server-side and strict validation rejects unknown fields. |
+| AUTH-02 | Informational — confirmed control | Public registration could not escalate a user to admin. Keep role assignment out of signup; protect any future admin role-management route with role authorization. | **Retained.** The existing role and validation controls remain in place. |
+| AUTH-03 | Medium | Missing users skipped `bcrypt.compare`, creating a login response-time distinction. Always compare against a valid dummy hash when the account is absent. | **Accepted with the illustrative code rejected.** The fixed example hash in the review is not a valid usable bcrypt hash, so it was not copied. A controller-local valid dummy hash is generated with the configured cost; comparison runs for known and unknown users, and both failures return the same generic `401`. This reduces the timing distinction; it does not guarantee perfectly constant response times. |
+| AUTH-04 | Medium | Express did not define proxy trust, so IP rate-limit behavior could be wrong behind a reverse proxy. CodeZero suggested configuring a suitable proxy hop count and/or rate limiter trust/key settings. | **Modified; blanket proxy trust rejected.** Express trust proxy is explicitly `false` by default. Forwarded IP headers remain untrusted until an operator configures the exact deployment proxy chain. A numeric hop count is safe only where the chain length is fixed and every path is controlled; a blanket `trustProxy: true` setting was rejected. No unsupported limiter options were added. |
+| AUTH-05 | Medium | IP-only limits do not constrain password spraying spread across IP addresses. Add a temporary per-email failed-attempt counter alongside the IP limit and clear it after successful login. | **Accepted and implemented with bounded process-local storage.** Emails are normalized, five failures temporarily block further authentication for that identifier for 15 minutes, successful login clears state, expired entries are cleaned, and the map is capped at 10,000 entries. Unknown and known account failures have the same response. This state is in-memory and is not shared across application instances. |
+| AUTH-06 | Medium — architectural | JWTs cannot be revoked before expiry; password or account changes do not invalidate already issued tokens. CodeZero suggested a version/revocation signal (such as `tokenVersion` or `passwordChangedAt`) and shorter access tokens/refresh tokens for higher-security sessions. | **Deferred.** Keep the configured expiration and current one-hour default. Revocation/versioning changes the user/session design and is not needed for this focused Phase 3 hardening. |
+| AUTH-07 | Low | Registration's `409` response confirms that an email is already registered. CodeZero suggested documenting the tradeoff or using a generic response and email notification. | **Deferred as an acknowledged product tradeoff.** The explicit duplicate-email `409` is useful to registration users and is part of the current API contract. Avoiding enumeration would require a different signup UX, such as generic messaging and email follow-up. Login errors remain generic. |
+| AUTH-08 | Low | Login accepts any non-empty password, so accounts created before the current registration policy could have weak passwords. CodeZero recommended auditing/migrating pre-existing weak hashes and ensuring all user-creation paths enforce the registration rule; it noted that login normally should not enforce a new strength rule. | **Retained and documented.** Registration continues to enforce the 12-character minimum and 72-byte bcrypt input limit. No login-time strength requirement was added. There is no migration/audit because no real database was accessed. |
+| AUTH-09 | Low / Informational | `passwordHashRounds` was passed to bcrypt without construction-time validation. CodeZero suggested an integer in bcrypt's supported 4–31 range to prevent invalid or excessive values. | **Accepted with a stricter environment policy.** Production and non-test configuration must use cost 12. Only explicit isolated `NODE_ENV=test` construction accepts reduced costs, bounded to 4–16 to keep tests controlled. Invalid, fractional, non-numeric, and excessive values are rejected. |
+| AUTH-10 | Informational | Register/login return a Bearer token in JSON, leaving storage decisions to the client. CodeZero warned against `localStorage`/`sessionStorage` because of XSS exposure, and suggested in-memory storage or an `HttpOnly` cookie. | **Deferred to frontend work.** Preserve the existing Bearer-token API response contract. The frontend should prefer in-memory storage; adopting cookies would require an explicit transport and CSRF design decision. |
+| AUTH-11 | Informational — good practice | Centralized error handling hides internal 500 details from clients. CodeZero recommended retaining safe responses while considering secured internal diagnostics that exclude credentials and password-bearing bodies. | **Retained.** Safe centralized error responses remain. No logging behavior was added in this task, and errors are not claimed to have been operationally logged. |
+| AUTH-12 | Informational — good practice | Password hashes are excluded at the schema/query/serialization and controller response layers. Keep future serialization paths from reintroducing them. | **Retained.** Public users continue to be created from an explicit field allowlist. Tests assert that hashes are absent from registration, login, and `/me` responses. |
+| AUTH-13 | Informational — gap, not a vulnerability yet | The `User` schema has no active/enabled/deactivated status. CodeZero recommended considering an `isActive` field and enforcing it during authentication if account deactivation becomes a requirement. | **Deferred.** Account lifecycle needs a product requirement and a schema change. No User schema change was authorized or made. |
+| AUTH-14 | Not visible in the saved screenshot excerpt — test-coverage gap | Fake-model tests do not verify live MongoDB duplicate-index enforcement or actual E11000 driver behavior. CodeZero recommended a clearly separate opt-in integration suite against a local or disposable test database. | **Deferred.** The existing simulated test remains fast and isolated. Real MongoDB integration requires a separately authorized disposable database; Atlas was not contacted. The severity label is not legible in the retained AUTH-14 screenshot, so it is left unasserted rather than guessed. |
+| AUTH-15 | Low / Informational — test-coverage gap | Existing tests did not exercise algorithm confusion, wrong signing keys/claims, or tampered JWTs even though the verifier constrained these values. CodeZero recommended explicit rejection tests. | **Accepted and implemented as tests.** Tests now reject unsigned tokens, unsupported algorithms, wrong secrets, issuer/audience mismatch, tampered signatures, and expired tokens with the same generic `401`. No verifier logic change was needed. |
+| AUTH-16 | Informational — positive architecture finding | Factory functions and dependency injection, centralized Zod validation, and shared error handling make the code testable and maintainable. Keep this structure and use validation/auth middleware consistently for future routes. | **Retained.** The follow-up uses the existing modular structure and dependency-injection seams. No architecture rewrite or dependency was added. |
+
+### Implementation and verification attribution
+
+CodeZero's Activity 2 was a review only. The user performed that review; CodeZero did not apply code changes or run tests. Afterward, Codex independently confirmed the relevant source findings and implemented the accepted AUTH-03, AUTH-04, AUTH-05, AUTH-09, and AUTH-15 follow-ups. The User and Ticket schemas, endpoint paths, response shapes, dependencies, and unrelated behavior were preserved.
+
+The user reported the pre-hardening terminal result as 10/10 tests passed plus successful JavaScript syntax checks. After the follow-up changes, Codex ran `npm test`: **15 passed, 0 failed**. This includes the original ten cases plus five added security cases for login comparison, per-account throttling/store bounds, bcrypt cost validation, and JWT rejection conditions. Codex also ran `node --check` across all JavaScript files under `server/src` and `server/test`; all passed. The HTTP tests use a fake in-memory User model and temporary loopback listeners. The E11000 case is simulated. No MongoDB connection, CRUD operation, live unique-index enforcement, or duplicate-key behavior against a real server was tested.
+
+After the hardening, the user independently reran verification in the VS Code terminal. The user-reported results were `npm test`: 15 tests, 15 passed, 0 failed, 0 skipped, duration `556.894417 ms`; JavaScript syntax checks passed; `git check-ignore -v server/.env` showed `.gitignore` line 2; and `git diff --check` passed. These independent results are distinct from the earlier test run visible in `phase-3-security-test-results.png`, which shows a different execution time. No screenshot of the current `556.894417 ms` run was supplied.
+
+### Remaining limits
+
+- Timing defenses equalize the bcrypt comparison path for current known/unknown account cases but cannot promise identical end-to-end response times.
+- Per-account failures and `express-rate-limit` counters use process-local memory. They reset on restart and do not coordinate across instances; production multi-instance deployments need a shared rate-limit and attempt store.
+- Proxy trust remains disabled until deployment-specific configuration is made and reviewed against the actual network path.
+- JWT revocation, account activation/deactivation, frontend token storage, and real MongoDB integration remain future decisions.
+- Registration `409` still reveals that an email is registered by design.
+
+### CodeZero Activity 2 evidence
+
+The following 15 user-provided CodeZero screenshots were checked against the files in `docs/screenshots/`. Relative Markdown image paths are used so the evidence renders from this document.
+
+#### Prompt and review scope
+
+![CodeZero Activity 2 prompt](screenshots/code0-02-prompt.png)
+
+![CodeZero review scope](screenshots/code0-02-review-scope.png)
+
+![CodeZero review execution](screenshots/code0-02-review-execution.png)
+
+#### Findings and recommendations
+
+![Registration and role security findings](screenshots/code0-02-registration-security.png)
+
+![Password hash and account status findings](screenshots/code0-02-password-hash-account-status.png)
+
+![Email enumeration findings](screenshots/code0-02-email-enumeration.png)
+
+![Login timing finding](screenshots/code0-02-login-timing.png)
+
+![Proxy and rate-limiting findings](screenshots/code0-02-proxy-rate-limiting.png)
+
+![Account lockout and JWT findings](screenshots/code0-02-account-lockout-jwt.png)
+
+![Bcrypt validation findings](screenshots/code0-02-bcrypt-validation.png)
+
+![Token storage and error handling findings](screenshots/code0-02-token-storage-errors.png)
+
+![MongoDB integration and JWT test findings](screenshots/code0-02-integration-jwt-tests.png)
+
+![Prioritized recommendations](screenshots/code0-02-prioritized-recommendations.png)
+
+![Manual verification checklist](screenshots/code0-02-verification-checklist.png)
+
+![Overall CodeZero security assessment](screenshots/code0-02-security-assessment.png)

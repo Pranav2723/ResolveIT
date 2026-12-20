@@ -25,6 +25,11 @@ if (!jwtSecret || jwtSecret.length < 32 || /replace-with-/i.test(jwtSecret)) {
   throw new Error('JWT_SECRET must be set to a secret with at least 32 characters in server/.env.');
 }
 
+const jwtExpiresIn = process.env.JWT_EXPIRES_IN ?? '1h';
+if (!/^[1-9]\d*(?:s|m|h|d)$/.test(jwtExpiresIn)) {
+  throw new Error('JWT_EXPIRES_IN must be a positive duration such as 15m, 1h, or 7d.');
+}
+
 let clientOrigin;
 try {
   const parsedOrigin = new URL(process.env.CLIENT_ORIGIN ?? 'http://localhost:5173');
@@ -39,5 +44,6 @@ export const env = Object.freeze({
   port: parsedPort,
   mongoUri,
   jwtSecret,
+  jwtExpiresIn,
   clientOrigin,
 });
