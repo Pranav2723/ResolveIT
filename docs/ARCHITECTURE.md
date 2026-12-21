@@ -49,6 +49,8 @@ Copy `server/.env.example` to `server/.env` and set the Atlas URI, a private JWT
 
 `createApp` explicitly disables Express proxy trust by default. Deployments behind a reverse proxy must configure only the exact trusted proxy chain after confirming network reachability and consistent hop counts; forwarded IP headers must not be trusted blindly. Login and registration IP rate limits depend on correct `req.ip` attribution. The per-email failed-login map and the default IP limiter store are process-local, bounded/expiring where applicable, and not shared across multiple instances.
 
+The Atlas application database user should have only database-specific `readWrite` permission on the `resolveit` database (`readWrite@resolveit`). This MongoDB credential grants database operations; it is separate from the ResolveIT application `admin` role. Public registration always creates employees. A development-only administrator is provisioned by registering a separate employee account and having an authorized Atlas database administrator update only that account's role field to `admin`; sign out and sign in again, then verify the admin dashboard. No seed script exists. The steps and privilege-escalation rationale are in `docs/AUTHENTICATION.md`.
+
 Password hashing uses bcrypt cost 12 outside isolated test configuration. Controller construction validates the cost; only `NODE_ENV=test` allows a lower value (bounded from 4 to 16) for test runtime. Login always compares either the account hash or a valid dummy hash at the configured cost, but this does not promise identical end-to-end timing.
 
 ## Request flow
@@ -60,3 +62,51 @@ The ticket lifecycle is `Open → In Progress → Resolved → Closed`, with `Re
 Login also uses normalized per-email failed-attempt state: five failures trigger a temporary 15-minute throttle, successful authentication resets it, and throttled responses remain generic. Unknown routes become a 404 `AppError`; the final error middleware maps application, validation, Mongoose cast, duplicate-key, malformed-JSON, and rate-limit errors to safe HTTP responses. Endpoint examples and operational limits for auth are in `docs/AUTHENTICATION.md`.
 
 Authentication and ticket HTTP tests use in-memory model doubles and temporary local listeners, so `npm test` does not connect to or modify Atlas. JWT tests exercise algorithm, signature, issuer, audience, and expiry rejection. Ticket tests simulate creation, queries, updates, status races, and an employee edit interleaved with an administrator status change; the E11000 auth case is simulated too. The suite does not verify real CRUD, live index enforcement, Mongoose/MongoDB driver behavior, or database concurrency. Real MongoDB integration remains a separate, explicitly authorized disposable-database task. See `docs/CODE0_USAGE.md` for the user-performed CodeZero Activities 1–3 and the Activity 3 findings and subsequent independent validation.
+
+## React frontend
+
+The React client is an independent Vite application in `client/`. React Router provides the public and protected route tree. Tailwind CSS 4 is compiled by the Vite plugin; reusable field, button, status, feedback, table, and layout styles live in shared components and `src/styles.css`.
+
+```text
+client/
+  index.html
+  vite.config.js
+  .env.example
+  src/
+    main.jsx                 BrowserRouter and AuthProvider entry
+    App.jsx                  Public, protected, role-gated route tree
+    api/
+      http.js                Fetch JSON client and Bearer/error handling
+      tickets.js             Ticket enums, query encoding, lifecycle options
+    auth/
+      AuthContext.jsx        In-memory user/token session and API client
+      accessPolicy.js        Role and session route decision helper
+      ProtectedRoute.jsx     Login redirect and role route guard
+    components/
+      Feedback.jsx           Loading, error, empty, and page header UI
+      StatusBadge.jsx        Ticket status and priority indicators
+      TicketForm.jsx         Shared create/edit ticket form and validation
+      TicketTable.jsx        Responsive ticket summary rows
+    layout/
+      AppLayout.jsx          Responsive sidebar/header shell
+      navigation.js          Role-specific navigation items
+    pages/
+      AccountPage.jsx        Read-only authenticated profile details
+      AuthPages.jsx          Login and employee registration
+      DashboardPage.jsx      Employee/admin ticket summaries
+      TicketDetailsPage.jsx  Ticket details, edits, comments, admin controls
+      TicketFormPage.jsx     Ticket creation
+      TicketListPage.jsx     Search, filters, and pagination
+      NotFoundPage.jsx       Unknown-route state
+    utils/validation.js      Client checks aligned to request schemas
+    utils/submissionLock.js  In-flight ticket-form submission guard
+    __tests__/              Node built-in validation/role/navigation tests
+```
+
+`GET /api/auth/me` remains available but the current client does not call it on startup: sessions intentionally live only in React memory. Login and registration use the existing API response, and protected API calls send its signed token in `Authorization: Bearer <token>`. A `401` clears the in-memory session. Reloading the page loses the session and requires another login; an active page remains exposed to any successful script injection. No bearer token is stored in localStorage, sessionStorage, or a cookie. Changing to an HttpOnly cookie would require a separate transport and CSRF design decision.
+
+The client uses the existing endpoints without modifying backend contracts: `/api/auth/register`, `/api/auth/login`, `/api/tickets`, `/api/tickets/:id`, `/api/tickets/:id/comments`, `/api/tickets/:id/status`, and `/api/tickets/:id/assignment`. Frontend role gates only shape navigation and route presentation; the Express authentication, ownership, and role middleware remains the access-control boundary. Ticket creation omits status and owner fields, employee edits omit status/assignment, and only the admin details view calls status, assignment, and delete endpoints.
+
+`VITE_API_BASE_URL` defaults to `http://localhost:5001/api`; `client/.env.example` documents this non-secret local setting. Vite listens on the local interface at port `5173`; open `http://localhost:5173` so the browser origin matches the backend's configured local CORS origin. The profile view is read-only because there is no profile-update API; admin assignees are entered by existing user ID because there is no user-list API. These are current API-surface limitations, not new backend changes. JWT authentication is memory-only in the client, so a page reload requires login again.
+
+Frontend tests are intentionally small Node tests of validation, route decision, role-navigation, and in-flight submission-lock helpers consumed by the React components. They do not render React components or mock HTTP requests. The backend's 39 tests use fake in-memory User/Ticket models and temporary loopback listeners; they are simulated API behavior, not live MongoDB integration. The user-performed CodeZero Activities 1–4 and their findings/screenshots are recorded in `docs/CODE0_USAGE.md`. The current frontend production build, manual evidence, and both test commands are recorded in `docs/DEVELOPMENT_LOG.md`; `docs/FRONTEND.md` has setup and manual-check instructions.

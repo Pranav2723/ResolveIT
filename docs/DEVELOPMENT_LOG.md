@@ -128,6 +128,45 @@ The existing Phase 3 commit screenshot was found at `docs/screenshots/phase-3-gi
 
 ![Phase 3 Git commit evidence](screenshots/phase-3-git-commit.png)
 
+## 2026-12-21 — Phase 4 committed; Phase 5 frontend checkpoint
+
+- The user reports Phase 4 was independently reviewed and committed as `982b3b3 feat(tickets): implement role-scoped ticket management and security hardening`. This is the current baseline before the Phase 5 files described here. No new commit or push was made.
+- Added the standalone `client/` Vite/React application using React Router, Tailwind CSS 4, and Fetch. The default frontend API base is `http://localhost:5001/api`; Vite's development server listens on `127.0.0.1:5173`, and the UI should be opened through `http://localhost:5173` to match the backend's existing CORS origin.
+- Added public login and employee registration, memory-only authentication state, protected and role-gated routes, employee/admin dashboards, profile display, searchable/filterable paginated ticket lists, ticket creation, permitted field editing, comments, and admin ticket assignment, deletion, and status controls. Existing backend endpoints, schemas, and response contracts were not modified.
+- The ticket creation form is complete enough for the required CodeZero Activity 4 review but is not treated as finalized until the user performs that checkpoint. The form sends only `title`, `description`, `category`, and `priority`; backend-owned status and creator are not submitted. Client validation reflects the current backend title, description, category, priority, and password constraints. Backend validation remains authoritative.
+- Token storage decision: JWT and user state remain in React memory only. This avoids persistence in localStorage/sessionStorage and means reload requires login again. It does not protect an active session from successful XSS. An HttpOnly cookie would require an API transport and CSRF design change and was not introduced.
+- Admin assignment currently accepts an existing user ID because no user-directory endpoint exists. The profile page is read-only because no profile update endpoint exists. Frontend role checks only control navigation and presentation; the backend remains responsible for authorization.
+- Frontend unit checks: `npm --prefix client test` — **11 passed, 0 failed, 0 skipped**. They exercise ticket/auth validation, invalid/valid role route decisions, and employee/admin navigation policy helpers used by the UI. They do not render React, mock API requests, or establish live HTTP integration.
+- Frontend production build: `npm --prefix client run build` — **passed** with Vite 7.3.8; 125 modules transformed. JavaScript `.js` syntax checks under `client/src` passed. Vite's successful build parsed and transformed the JSX modules.
+- Full repository test suite: `npm test` — **50 passed, 0 failed, 0 skipped** (39 existing backend tests plus 11 frontend unit tests). The first default-sandbox attempt failed because its temporary `127.0.0.1` test listeners were denied with `EPERM`; the requested suite was then rerun with loopback test access and passed. Existing 39 backend tests were preserved.
+- The 39 backend tests use in-memory User/Ticket model doubles and temporary loopback listeners. They simulate API behavior, including database-model results; they do not contact MongoDB Atlas or verify real MongoDB CRUD, live index enforcement, or database concurrency. No live frontend-to-backend workflow or real MongoDB integration was performed in this task.
+- Checked `docs/screenshots/phase-4-git-commit.png`; it does not exist in `docs/screenshots/`. No reference or evidence claim was added for that image.
+- CodeZero Activity 4 was not performed by Codex. No Activity 4 result or screenshot is claimed. Work stops at the user-led, read-only review checkpoint for `client/src/components/TicketForm.jsx` and `client/src/utils/validation.js`; see `docs/CODE0_USAGE.md` for the prompt.
+- Phase 5 is in progress, not complete. Phase 6 has not started. No deployment, commit, or push was performed.
+
+## 2026-12-21 — Phase 5 CodeZero Activity 4 review and independent follow-up
+
+- The user completed CodeZero Activity 4 as a read-only React ticket-form review. CodeZero did not edit files or run commands. Its supplied verdict was **PASS WITH RECOMMENDATIONS** with 11 findings (9 Low, 2 Medium, no High/Critical). Every finding is independently classified in `docs/CODE0_USAGE.md`. The five CodeZero screenshot files referenced there exist under `docs/screenshots/`; the Phase 5 dashboard and ticket-form screenshot files are also present.
+- Review follow-up: `validateTicketInput` already trims title and description before checking bounds, and whitespace-only descriptions fail. The description textarea's `maxLength={5000}` counts raw browser input, which is a usability cap and not a validation/security bypass. Added a focused test for the trimmed 10/5000 boundaries and whitespace-only input.
+- Added `runWithSubmissionLock` and a synchronous ref check to `TicketForm.jsx`. The existing disabled submit button and `finally` reset remain. Two helper tests show a second pending submission is ignored and the lock releases after rejection. The report's hanging-request concern is distinct: if an API promise never settles, the UI remains busy; no timeout/cancellation behavior was introduced. Tests do not render React or simulate a browser double-click.
+- Confirmed the other review controls in source/tests: assignment is admin-only, validates ObjectId format, checks assignee existence, and returns 404 for a missing user; server-side strict Zod enum validation rejects invalid priorities with 400; role/ownership and conditional ticket writes remain backend-enforced; React renders text without `dangerouslySetInnerHTML`; generic 500 responses remain sanitized. No backend API or database schema changed.
+- Added an isolated invalid-priority assertion to the existing ticket creation validation test: a valid ticket payload with only `priority: "Urgent"` changed returns HTTP 400. The backend implementation and API contract did not change; the full suite remains 53 tests.
+- Reconciled the report versions: FORM-010 duplicates FORM-001; FORM-011 is inconsistent across versions (stale edit state in one, duplicate submission guard in the final report). Stale edit behavior is assessed with FORM-007/008; duplicate submission is assessed with FORM-002. The backend rejects stale employee edits, and the current form displays the API error, but it does not automatically refresh ticket details afterward.
+- Live integration observations below are **reported by the developer from manual testing**, not independently repeated by Codex. Initially, `/api/health` returned 200/connected and CORS preflight returned 204, while registration returned 500 and temporary diagnostics showed MongoServerError code 8000. The Atlas database role was corrected from `readWrite@resolveitv` to `readWrite@resolveit`; because the original full error text was not captured, this is the likely cause, not a uniquely proven interpretation of code 8000. After correction, the developer reports duplicate registration 409, new registration success, invalid login 401, rate limit 429 with `Retry-After`, and successful login 200 with an employee JWT after the window expired.
+- The developer also reports a frontend origin mismatch: visiting through `127.0.0.1` did not match the backend's configured `http://localhost:5173` CORS origin. Opening `http://localhost:5173` resolved the reported issue. CORS was not widened and no wildcard origin was added.
+- The `server/src/middleware/errorHandler.js` diff contained only an accidental indentation change around the pre-existing fixed `console.error('Unhandled API error.')` call. That indentation was restored. No temporary database diagnostic logger remains; the generic server-error response and existing generic log are preserved. No error details, stack traces, credentials, or secrets were added to logs or responses.
+- Fresh frontend tests: `npm --prefix client test` — **14 passed, 0 failed, 0 skipped**. Fresh full repository tests: `npm test` — **53 passed, 0 failed, 0 skipped** (39 backend simulated API tests plus 14 frontend helper tests). The first sandboxed root run was blocked by `EPERM` when backend test listeners tried to bind `127.0.0.1`; the successful rerun used permission for the isolated loopback listeners. No database access was made.
+- `npm --prefix client run build` passed with Vite 7.3.8 (126 modules transformed). JavaScript syntax checks under `client/src` passed. Final repository-wide JavaScript syntax and `git diff --check` results are recorded below after the documentation edits. `npm --prefix server test` cannot run because there is no `server/package.json`; the root `npm test` script is the project's server-inclusive test command.
+- Security checks: `git check-ignore -v server/.env` confirmed `.gitignore:2` ignores the path. `git ls-files server/.env` returned no tracked file. This checked Git metadata only; no `.env` or credential file was opened. No MongoDB Atlas connection, real database CRUD, live index enforcement, or real MongoDB integration test was performed in this follow-up.
+- Final checks after the test and documentation edits: `find server/src server/test client/src -type f -name '*.js' -print0 | xargs -0 -n1 node --check` passed; `git diff --check` passed. `git status --short` showed the intended Phase 5 client, four updated docs, the focused ticket test, and supplied screenshots; `server/src/middleware/errorHandler.js` has no remaining diff. The ignored `server/.env` is absent from tracked files.
+- Phase 5 is at the final verification checkpoint. The developer's manual live observations are recorded as such; fresh local tests/build checks are complete. The user still needs to complete any desired independent terminal/browser verification and explicitly approve before a commit or Phase 6. No commit, push, deployment, or Phase 6 work was done.
+
+### Existing Phase 5 UI evidence
+
+![Phase 5 employee dashboard](screenshots/phase-5-employee-dashboard.png)
+
+![Phase 5 ticket form](screenshots/phase-5-ticket-form.png)
+
 ## 2026-12-21 — Phase 4 CodeZero Activity 3 validation and security follow-up
 
 - The user completed CodeZero Activity 3 as a read-only review. CodeZero did not modify files or run commands. The complete original 16-finding review is preserved at `docs/reviews/CODE0_ACTIVITY_03_REVIEW.md`; its five supplied screenshots are referenced in `docs/CODE0_USAGE.md` using relative Markdown paths.
@@ -138,3 +177,127 @@ The existing Phase 3 commit screenshot was found at `docs/screenshots/phase-3-gi
 - `git check-ignore -v server/.env` confirmed `.gitignore` line 2 ignores it; `git ls-files server/.env` returned no tracked file. A filename-only tracked/changed-file audit found no credential or secret files. No credential file contents were read, no Atlas connection was made, and no MongoDB data was accessed.
 - The tests use in-memory User/Ticket model doubles and temporary loopback HTTP listeners. Conditional write and concurrent race cases are simulations; real MongoDB CRUD, live indexes, Mongoose driver behavior, and database-level concurrency remain untested.
 - Phase 4 security review follow-up and documentation are complete. User independent verification and approval remain pending. Phase 5 has not started; no commit or push was made.
+
+## 2026-12-21 — Phase 5 final documentation and pre-commit checkpoint
+
+### Development-only administrator provisioning
+
+No admin seed script exists and none was added in this checkpoint. Public signup always assigns `employee` and rejects a caller-supplied role. The controlled development procedure is: register a separate account normally; have an authorized MongoDB Atlas database administrator locate it in the `resolveit` users collection and update only `role` from `employee` to `admin`; sign out and sign in again; verify the administrator dashboard. Public role selection must remain disabled because otherwise an unauthenticated registrant could grant themselves administrator privileges. This app-level role is separate from the Atlas database user's least-privilege database-specific `readWrite@resolveit` permission. The full steps are documented in `docs/AUTHENTICATION.md`.
+
+### Developer-reported manual verification
+
+The developer reports having manually tested the employee experience and provisioned a separate administrator account through MongoDB Atlas. The outcomes below use only the itemized observations and screenshots supplied in this workspace. **Not Verified** means this record contains no outcome-specific evidence for that action; it does not claim the developer did not perform it. No manual failure is reported in the available evidence.
+
+| Manual workflow/check | Status | Evidence and limit |
+| --- | --- | --- |
+| Employee registration | **Passed** | Developer reported a new registration succeeded after the Atlas database-role correction. The earlier report did not give its HTTP status. |
+| Public registration assigns employee role | **Passed** | Developer reported successful login with an employee role after registering. The registration flow rejects role input by implementation; no separate live privilege-tampering attempt is evidenced here. |
+| Duplicate email registration | **Passed** | Developer reported a duplicate registration returned HTTP 409 after the Atlas correction. |
+| Employee login | **Passed** | Developer reported login returned HTTP 200 after the rate-limit window and identified the user as employee. |
+| Attempt to submit a privileged role through public registration | **Not Verified** | The automated suite checks rejection of a client-supplied role, but no corresponding live/manual request result was supplied. |
+| Incorrect-password login | **Passed** | Developer reported HTTP 401 for invalid login credentials. |
+| Authentication rate limiting | **Passed** | Developer reported HTTP 429 with `Retry-After`, followed by successful login after the window expired. This is API behavior; a frontend-rendered 429 state was not separately evidenced. |
+| Employee dashboard display | **Passed** | Supplied employee dashboard screenshot shows a signed-in employee and dashboard content. It establishes displayed state, not every dashboard action. |
+| Separate administrator provisioning | **Passed** | Developer reports the separate account was provisioned through Atlas; supplied admin dashboard and ticket-queue screenshots show an authenticated Admin role. This is developer-reported manual provisioning, not a Codex database operation. |
+| Administrator dashboard display | **Passed** | Supplied admin dashboard screenshot shows the Admin role and admin dashboard. |
+| Ticket creation and persisted result | **Not Verified** | The supplied ticket-form screenshot shows an empty form, not a submission or resulting ticket. No outcome-specific manual result was supplied. |
+| Ticket editing | **Not Verified** | No edit interaction/result screenshot or itemized result was supplied. |
+| Ticket comments | **Not Verified** | No comment interaction/result screenshot or itemized result was supplied. |
+| Ticket search | **Not Verified** | Search control is visible in the admin queue screenshot; no query/result interaction was supplied. |
+| Ticket filtering | **Not Verified** | Filter controls are visible in the admin queue screenshot; no applied filter/result was supplied. |
+| Ticket pagination | **Not Verified** | The queue screenshot displays page `1 of 1`; no navigation across pages was evidenced. |
+| Ticket assignment | **Not Verified** | No assignment interaction/result was supplied. |
+| Ticket status transitions | **Not Verified** | No manual transition sequence/result was supplied. The approved lifecycle remains documented and covered by simulated automated tests. |
+| Ticket deletion | **Not Verified** | No deletion interaction/result was supplied. |
+| Manual role-based denial of unauthorized actions | **Not Verified** | Employee and admin role-specific dashboard screens are visible, but there is no evidenced attempt by an employee to invoke an admin-only action. |
+| Rendered form validation | **Not Verified** | The screenshot shows the ticket form before submission with no validation result. Helper tests are automated and do not render React. |
+| Duplicate-submit behavior in the browser | **Not Verified** | The in-flight lock has automated helper coverage; no manual browser double-submit result was supplied. |
+| Local frontend origin/CORS | **Passed** | Developer reported that opening `http://localhost:5173` resolved the local origin mismatch; using `127.0.0.1` did not match the configured CORS origin. No wildcard CORS change was made. |
+
+### Supplied Phase 5 UI evidence
+
+The following four files exist in `docs/screenshots/`. These are developer-provided UI captures, separate from the CodeZero Activity 4 review evidence. Markdown paths are relative to this document.
+
+![Phase 5 employee dashboard](screenshots/phase-5-employee-dashboard.png)
+
+![Phase 5 administrator dashboard](screenshots/phase-5-admin-dashboard.png)
+
+![Phase 5 administrator all-tickets queue](screenshots/phase-5-admin-all-tickets.png)
+
+![Phase 5 ticket form before submission](screenshots/phase-5-ticket-form.png)
+
+The screenshots verify the displayed UI state only. They do not establish successful ticket creation/edit/comment/search/filter/pagination/assignment/status/deletion interactions, form errors, or browser duplicate-submit behavior.
+
+### Final automated and sensitive-file checks
+
+Actual results from the final pre-commit command run:
+
+- `npm --prefix client test` — **passed: 14 tests, 14 passed, 0 failed, 0 skipped** (74.203041 ms).
+- `npm test` — the first default-sandbox attempt could not bind test-only `127.0.0.1` listeners (`EPERM`); rerun with loopback access **passed: 53 tests, 53 passed, 0 failed, 0 skipped** (560.4 ms). This is 39 backend tests using in-memory model doubles and loopback listeners, plus 14 frontend helper tests. It is not real MongoDB integration or React DOM/browser testing.
+- `npm --prefix client run build` — **passed**, Vite 7.3.8 transformed 126 modules and built in 590 ms.
+- `git diff --check` — **passed** with no output.
+- `git check-ignore -v server/.env client/.env` — both paths are ignored by `.gitignore` line 2 (`.env`).
+- `git ls-files server/.env client/.env` — no output; neither file is tracked.
+- `git diff -- server/src/middleware/errorHandler.js` — empty; the file has no pending change.
+- Temporary diagnostic scan of `server/src` found only the pre-existing fixed `console.error('Unhandled API error.')` line. No temporary MongoDB diagnostic logging, raw error details, stack trace, or secret logging remains.
+- A repository Markdown-image audit checked **42 image references** in `README.md` and `docs/*.md`; all referenced image files exist.
+- The status/candidate-file audit shows no `.env` file (only the safe, intentional template `client/.env.example`), node_modules, or generated `client/dist` directory in the candidate list. Those generated/dependency paths are ignored. No Atlas access occurred and no `.env` contents were opened.
+- The path-by-path commit inventory below was compared with Git's current uncommitted non-ignored file list: **49 documented paths, 49 present, no mismatches**. No credential file, dependency directory, or generated build path is included.
+
+### Recommended Phase 5 commit inventory
+
+The following are the exact current uncommitted files recommended for the Phase 5 commit after approval:
+
+```text
+README.md
+client/.env.example
+client/index.html
+client/package-lock.json
+client/package.json
+client/src/App.jsx
+client/src/__tests__/access-policy.test.js
+client/src/__tests__/navigation.test.js
+client/src/__tests__/submission-lock.test.js
+client/src/__tests__/validation.test.js
+client/src/api/http.js
+client/src/api/tickets.js
+client/src/auth/AuthContext.jsx
+client/src/auth/ProtectedRoute.jsx
+client/src/auth/accessPolicy.js
+client/src/components/Feedback.jsx
+client/src/components/StatusBadge.jsx
+client/src/components/TicketForm.jsx
+client/src/components/TicketTable.jsx
+client/src/layout/AppLayout.jsx
+client/src/layout/navigation.js
+client/src/main.jsx
+client/src/pages/AccountPage.jsx
+client/src/pages/AuthPages.jsx
+client/src/pages/DashboardPage.jsx
+client/src/pages/NotFoundPage.jsx
+client/src/pages/TicketDetailsPage.jsx
+client/src/pages/TicketFormPage.jsx
+client/src/pages/TicketListPage.jsx
+client/src/styles.css
+client/src/utils/submissionLock.js
+client/src/utils/validation.js
+client/vite.config.js
+docs/ARCHITECTURE.md
+docs/AUTHENTICATION.md
+docs/CODE0_USAGE.md
+docs/DEVELOPMENT_LOG.md
+docs/FRONTEND.md
+docs/PROJECT_PLAN.md
+docs/screenshots/code0-04-findings.png
+docs/screenshots/code0-04-prioritized-recommendations.png
+docs/screenshots/code0-04-prompt.png
+docs/screenshots/code0-04-security-assessment.png
+docs/screenshots/code0-04-verification-checklist.png
+docs/screenshots/phase-5-admin-all-tickets.png
+docs/screenshots/phase-5-admin-dashboard.png
+docs/screenshots/phase-5-employee-dashboard.png
+docs/screenshots/phase-5-ticket-form.png
+server/test/ticket.test.js
+```
+
+**Phase 5 remains pending developer approval at the final pre-commit checkpoint.** No commit, push, Phase 6 work, deployment, or MongoDB Atlas connection was performed for this documentation/verification task.

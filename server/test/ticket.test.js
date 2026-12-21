@@ -250,6 +250,15 @@ test('ticket creation rejects invalid values and mass-assignment fields', async 
       method: 'POST', token: context.employeeToken,
       body: { title: 'x', description: 'short', category: 'Unknown', priority: 'Urgent' },
     });
+    const invalidPriority = await requestJson(server.baseUrl, '/api/tickets', {
+      method: 'POST', token: context.employeeToken,
+      body: {
+        title: 'Cannot access shared drive',
+        description: 'The shared drive stopped appearing after the workstation restart.',
+        category: 'Network',
+        priority: 'Urgent',
+      },
+    });
     const massAssignment = await requestJson(server.baseUrl, '/api/tickets', {
       method: 'POST', token: context.employeeToken,
       body: {
@@ -262,6 +271,7 @@ test('ticket creation rejects invalid values and mass-assignment fields', async 
       },
     });
     assert.equal(invalid.status, 400);
+    assert.equal(invalidPriority.status, 400);
     assert.equal(massAssignment.status, 400);
     assert.equal(context.TicketModel.tickets.size, 0);
   } finally {

@@ -29,7 +29,9 @@ Use a root npm workspace with `client/` for Vite/React and `server/` for Express
 
 ## Decisions and Assumptions
 
-- Public signup cannot set a role; administrator accounts are created by a seed script.
+The initial assumption that an administrator seed script would create admin accounts was superseded during implementation. No seed script was created; the current development-only provisioning procedure is documented in `docs/AUTHENTICATION.md`.
+
+- Public signup cannot set a role. No administrator seed script exists; for development, an authorized database administrator may promote a separately registered account by changing only its role field. See `docs/AUTHENTICATION.md` for the controlled procedure.
 - A ticket's public identifier will be distinct from MongoDB's internal `_id`.
 - An employee may access only their own tickets; admins may access all tickets.
 - Employees may edit only tickets they created while those tickets remain Open. Admins control assignment and workflow status.
@@ -74,3 +76,29 @@ The user-approved lifecycle and complete endpoint contract are documented in `do
 Tests use in-memory model doubles and temporary loopback HTTP listeners. The concurrent status and employee edit/status cases are deterministic simulations of conditional-write interleavings, not real database concurrency. Tests do not access Atlas or verify real MongoDB CRUD, driver behavior, live indexes, or database-level concurrency. CodeZero Activity 3 was performed by the user as an independent read-only review; Codex then assessed the findings and implemented only justified follow-ups. The original review and all five supplied screenshots are recorded in `docs/CODE0_USAGE.md`.
 
 **Phase 4 implementation, security review follow-up, documentation, and automated verification: complete. User's independent verification and approval of this follow-up: pending. Phase 5 has not started and requires separate user approval.** No commit or push was created.
+
+## 2026-12-21 — Phase 4 commit and Phase 5 checkpoint
+
+The user reports Phase 4 was independently reviewed and committed as `982b3b3 feat(tickets): implement role-scoped ticket management and security hardening`. This supersedes the earlier Phase 4 pre-commit checkpoint above. Phase 4 remains complete; its recorded test results and simulated-database limitations are unchanged.
+
+Phase 5 is now authorized and in progress. The current implementation provides the React/Vite application shell, employee/admin routes and navigation, authentication forms and in-memory auth state, dashboards, ticket search/filter/pagination, ticket creation, permitted ticket edits, comments, and administrator assignment/deletion/status controls. The create form is prepared for the required user-led, read-only CodeZero Activity 4 review. Phase 5 is not complete until that checkpoint and any user-approved follow-up are handled. No Phase 6 work is started.
+
+The delivery-phase list's Phase 6 “Integration” means the later end-to-end integration verification and workflow hardening. Phase 5 already consumes the existing API for its requested screens and actions; backend routes, response shapes, and schemas are unchanged. The profile view is read-only because the current API exposes no profile update endpoint. Admin assignment accepts an existing user ID because the current API has no user-directory endpoint.
+
+The React client lives in `client/` and can be run independently from the backend. Its frontend tests use Node's built-in test runner and exercise the validation and role-policy helpers used by the UI. The repository-wide test command also discovers those tests. No React DOM test harness or frontend live API test is included at this checkpoint.
+
+## 2026-12-21 — Phase 5 Activity 4 follow-up and final verification checkpoint
+
+The user completed CodeZero Activity 4 as a read-only review; its verdict was PASS WITH RECOMMENDATIONS. Findings FORM-001 through FORM-011, source evidence, decisions, report-version inconsistency, and all five screenshot references are documented in `docs/CODE0_USAGE.md`. The code follow-up was a synchronous in-flight submission lock in the shared ticket form, with focused lock/boundary tests, and an isolated backend invalid-priority assertion. No backend implementation, API contract, or database schema changed.
+
+Fresh results: frontend tests passed **14/14**; the repository root test suite passed **53/53** (39 backend tests using in-memory model doubles and loopback listeners, plus 14 frontend helper tests); and the frontend production build passed. These are simulated API/helper tests, not real MongoDB integration or React DOM/browser tests. The server-specific command `npm --prefix server test` is unavailable because the repository has no `server/package.json`; use `npm test` at the repository root for backend and frontend tests.
+
+The developer-reported manual registration/login, Atlas permission, CORS-origin, and authentication rate-limit observations are recorded in `docs/DEVELOPMENT_LOG.md` and are not represented as Codex-run live tests. No Atlas connection or database write was performed in this follow-up. The CodeZero review does not establish production readiness. Phase 5 remains at the final checkpoint pending the user's independent verification and explicit approval; no commit, push, deployment, or Phase 6 work has occurred.
+
+## 2026-12-21 — Phase 5 final documentation and pre-commit verification
+
+The user reports that CodeZero Activity 4 and independent Codex verification are complete, and that a developer performed manual employee testing and provisioned a separate administrator account through MongoDB Atlas. The evidence available in this workspace supports the specific API observations and UI states itemized in `docs/DEVELOPMENT_LOG.md`; it does not include outcome-by-outcome records for every ticket interaction. Those unsubstantiated manual items are marked **Not Verified**, not inferred from a dashboard or form screenshot.
+
+The documented development-only admin procedure registers a separate account through public signup (employee role), has an authorized Atlas database administrator update only `role` from `employee` to `admin`, then signs out/in and verifies the admin dashboard. No seed script or authentication behavior was added. The Atlas application database user is documented with database-specific `readWrite` on `resolveit`; this is distinct from the application admin role. The frontend URL is `http://localhost:5173`, API/backend port is `5001`, and JWT state is memory-only.
+
+The final command results, sensitive-file checks, screenshot inventory, and recommended Phase 5 commit file list are recorded in `docs/DEVELOPMENT_LOG.md`. Phase 5 remains pending developer approval at the pre-commit checkpoint. No commit, push, or Phase 6 work has occurred.

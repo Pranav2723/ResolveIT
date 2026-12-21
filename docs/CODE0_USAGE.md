@@ -202,3 +202,78 @@ All five user-provided Activity 3 screenshot files below were found in `docs/scr
 - Per-user comment throttling and persistent audit logging for ownership checks/deletion remain future enhancements.
 - The response and generic-error regression tests verify API serialization using the isolated test app, not production deployment behavior.
 - Phase 5 remains unstarted. The user must independently verify this follow-up and approve any next phase.
+
+## CodeZero Activity 4 — React ticket creation form review
+
+**Date:** 21 December 2026
+**Phase:** Phase 5 — React frontend
+**Review performed by:** The user with CodeZero in VS Code using OpenRouter
+**Review mode:** Read-only; CodeZero did not edit files or execute tests
+**Verdict:** PASS WITH RECOMMENDATIONS
+**Independent follow-up:** Source and tests were checked against both supplied report versions. Only the duplicate-submit defense-in-depth correction and focused tests were added; no backend contract or schema changed.
+
+The CodeZero report listed **11 findings: 9 Low and 2 Medium; no High or Critical findings**. Its executive summary overstates three items as security gaps even though the detailed report itself acknowledges that description trimming, assignee existence checking, and backend priority validation are already implemented. Those claims are assessed below against source and tests.
+
+### Finding-by-finding assessment
+
+| Finding / reported severity | Original concern | Independent source and test evidence | Decision and correction | Verification / limit |
+| --- | --- | --- | --- | --- |
+| **FORM-001 — Low** | Description length validation allegedly counts untrimmed characters and permits whitespace-only text. | `client/src/utils/validation.js` trims into `cleanDescription` before checking 10–5000 characters. Backend `descriptionSchema` also trims before its bounds. Whitespace-only input therefore fails. The textarea `maxLength={5000}` does count raw browser input. | **Validation defect rejected; usability limit recorded.** Kept the browser cap. Added trimmed min/max and whitespace-only helper tests. | Unit tests validate the helper. They do not render a browser textarea. Raw whitespace can consume part of the UI cap, but this does not bypass backend validation. |
+| **FORM-002 — Low** | No reliable repeated-submit guard; report also speculates that a hanging request prevents `finally`. | `TicketForm.jsx` already disables the submit button during a request and resets state in `finally`; a request that never settles can keep the button busy, but that is a hung request, not proof of a duplicate. State updates alone do not provide a synchronous guard for a repeated submit event before rerender. | **Accepted as defense in depth.** Added a synchronous ref-backed lock around submission. It is independent of `submitError` and releases in `finally`. | Two focused helper tests prove concurrent calls run once and a failed request releases the lock. No React DOM or live-network double-click test was run. |
+| **FORM-003 — Low** | Alert feedback may not be announced unless focus moves. | `Feedback.jsx` uses `role="alert"`; ticket fields have visible labels, `aria-invalid`, and `aria-describedby` links to hint/error text. `role="alert"` already supplies an implicit assertive live-region semantic. | **Optional recommendation not applied.** No redundant `aria-live` or focus-stealing behavior was added without evidence of an announcement failure. | Source inspection only; no screen-reader session was performed. |
+| **FORM-004 — Medium** | Client cannot know whether a format-valid assignee ID exists; CodeZero itself says the backend returns 404. | Frontend checks 24-hex format. Strict backend `assignmentSchema` validates ObjectId-or-null, assignment route is admin-only, and `assignTicket` checks `UserModel.findById`, returning 404 when absent. `server/test/ticket.test.js` tests employee denial, valid assignment, nonexistent user, and clearing. | **False positive as a backend security gap; no duplicate lookup added.** The current ID-entry UX remains because no user-directory endpoint exists. | The fake-user-model API test passed in the suite; it does not exercise a live MongoDB reference. |
+| **FORM-005 — Medium** | A malicious client might submit an invalid priority if server Zod validation were bypassed. | The server derives allowed priorities from the Ticket schema and uses a strict Zod enum in create/update schemas. The ticket test now includes a valid create payload with only `priority: "Urgent"` changed and asserts HTTP 400. | **False positive.** This is the server-side control the recommendation asks to retain; no UI or API change was needed. | Covered by the isolated ticket API test suite; not a live MongoDB test. |
+| **FORM-006 — Low** | Identical create requests after retry can create two tickets. | Ticket public IDs are generated server-side and have a unique schema index. Identical issue content may represent two legitimate reports; no content-uniqueness or idempotency contract exists. | **Deferred optional product behavior.** No content-based uniqueness or new idempotency system was added. | Live unique-index enforcement and retry behavior against MongoDB were not tested. The UI lock only prevents concurrent duplicate submits within one mounted form while a request remains pending. |
+| **FORM-007 — Low** | Edit permission can become stale after the page loads. | The UI exposes the edit action only for admins or the owner while the loaded status is `Open`. The backend rechecks owner and status, and employee writes include `_id`, `createdBy`, and `status: 'Open'` in the conditional update. A stale response is displayed by the form error component. | **Authorization bypass rejected; refresh UX deferred.** Server enforcement remains authoritative; no read-before-edit request was added. | Backend stale-write behavior is covered by existing in-memory tests. React DOM stale-page behavior and live database races were not exercised. |
+| **FORM-008 — Low** | Form might remain visible for a user who cannot edit. | In the current non-stale page state, the edit form is rendered only after an edit action that is shown under `canEdit`; admins retain their intended edit capability. This overlaps the stale-state scenario in FORM-007. | **False positive in the normal UI state; duplicate UX concern grouped with FORM-007.** No change that would restrict admin behavior. | Source inspection; no DOM test. |
+| **FORM-009 — Low** | HTTP 429 appears as a generic error. | `ApiError` preserves backend status and message; `ErrorMessage` and auth form error state render `error.message`. The backend rate-limit message is “Too many authentication attempts. Please try again later.” | **False positive.** Do not replace a useful server message with redundant hardcoded copy. The user separately reports observing HTTP 429 and `Retry-After` during manual integration. | Source evidence plus developer-reported live manual check; Codex did not repeat that live request. |
+| **FORM-010 — Low** | Raw `maxLength` whitespace issue, duplicating FORM-001. | Same validator and textarea evidence as FORM-001. | **Duplicate of FORM-001.** No second correction. | Covered by the FORM-001 boundary/helper tests. |
+| **FORM-011 — Low** | The report versions disagree: one labels stale edit permissions as FORM-011; the final report labels it as missing duplicate-submit protection. | Stale permission is already represented by FORM-007 (and overlaps FORM-008). The final duplicate-submit wording overlaps FORM-002. | **Inconsistency documented; no duplicate correction.** The final report's submit concern is handled by the FORM-002 guard. Earlier stale-edit text is assessed with FORM-007/008. | Guard tests described under FORM-002. Stale UI remains backend-protected and lacks a React DOM test. |
+
+### Additional security claims checked
+
+- JWT/session token is held only in React memory by `AuthContext`; no browser storage is used.
+- `ProtectedRoute` and route definitions control presentation, while server authentication, role middleware, ownership checks, and conditional writes remain authoritative.
+- Ticket create/update bodies are strict server-side Zod objects. The form submits only title, description, category, and priority; controllers choose writable fields explicitly.
+- Priority, category, status, body, path, and query validation are enforced on the server. Ticket status/owner fields cannot be mass-assigned through create/update.
+- No `dangerouslySetInnerHTML` use was found under `client/src` or `server/src`. User strings are rendered as React text.
+- Centralized 500 responses are generic. The temporary diagnostic change was only an accidental indentation shift of the pre-existing fixed generic log call; the original indentation was restored. No database error, stack trace, secret, or diagnostic detail is logged or returned.
+- Status updates use a conditional status predicate and existing tests cover stale/concurrent update simulations. This is not evidence of live MongoDB concurrency.
+
+### Review screenshots
+
+All five supplied Activity 4 screenshot references were checked against `docs/screenshots/`; each file exists and is recognized as a PNG. Paths below are relative to this document.
+
+![CodeZero Activity 4 prompt](screenshots/code0-04-prompt.png)
+
+![CodeZero Activity 4 findings](screenshots/code0-04-findings.png)
+
+![CodeZero Activity 4 security assessment](screenshots/code0-04-security-assessment.png)
+
+![CodeZero Activity 4 prioritized recommendations](screenshots/code0-04-prioritized-recommendations.png)
+
+![CodeZero Activity 4 verification checklist](screenshots/code0-04-verification-checklist.png)
+
+### Verification attribution and limits
+
+CodeZero performed only the read-only review. It did not implement the submission lock or run the tests. Fresh verification passed: `npm --prefix client test` **14/14**, repository-root `npm test` **53/53** (39 backend + 14 frontend), and `npm --prefix client run build` (Vite 7.3.8; 126 modules transformed). A default-sandbox root test attempt was blocked by `EPERM` on temporary loopback listeners; the successful rerun used permission for those isolated test listeners. `npm --prefix server test` cannot run because `server/package.json` does not exist; root `npm test` is the canonical server-inclusive test command. JavaScript syntax and whitespace-check results are in `docs/DEVELOPMENT_LOG.md`.
+
+The additional lock tests exercise a pure helper used by the React component; the frontend suite still does not render React, mock API requests, or verify a live browser/API workflow. Backend tests use in-memory model doubles and temporary loopback HTTP listeners; they are simulated API behavior and do not verify real MongoDB CRUD, live indexes, or database concurrency. The user-provided live registration/login/rate-limit observations are recorded separately in `docs/DEVELOPMENT_LOG.md` as manual developer-reported results, not as Codex-run tests.
+
+Phase 5 remains at the final verification checkpoint. The user must independently run the listed checks and approve before a commit or Phase 6.
+
+## Phase 5 manual UI evidence (separate from CodeZero Activity 4)
+
+These developer-provided screenshots are application UI evidence, not CodeZero findings or review output. Their files were present under `docs/screenshots/`. They show the employee dashboard, admin dashboard, admin ticket queue, and an unsubmitted ticket form. The admin queue shows search/filter controls and page `1 of 1`; visibility alone does not verify searching, filtering, or page navigation. The empty ticket form does not verify submission or validation feedback. No screenshot proves create/edit/comment/assignment/status/delete outcomes or browser duplicate-submit behavior. The developer-reported manual outcomes and their Passed / Not Verified classifications are recorded in `docs/DEVELOPMENT_LOG.md`.
+
+![Employee dashboard UI evidence](screenshots/phase-5-employee-dashboard.png)
+
+![Admin dashboard UI evidence](screenshots/phase-5-admin-dashboard.png)
+
+![Admin ticket queue UI evidence](screenshots/phase-5-admin-all-tickets.png)
+
+![Ticket creation form before submission](screenshots/phase-5-ticket-form.png)
+
+The current automated suite and build results do not provide live MongoDB integration evidence. Backend tests use in-memory model doubles and loopback HTTP listeners; frontend tests exercise helper functions without a React DOM/browser or live API.
+
+This later evidence appendix supersedes the earlier Activity 4 checkpoint sentence above that asked for independent verification. The user reports the CodeZero review and independent Codex verification are complete. The final pre-commit commands and actual outcomes are recorded in `docs/DEVELOPMENT_LOG.md`; approval remains pending before any commit or Phase 6 work.

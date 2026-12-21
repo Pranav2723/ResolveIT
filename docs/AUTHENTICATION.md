@@ -98,7 +98,19 @@ Express explicitly uses `trust proxy = false` by default. Behind a reverse proxy
 
 The duplicate-email `409 Conflict` is an intentional signup usability tradeoff and reveals that the email is already registered. Login failures remain generic. Removing this registration signal would require a different signup flow, such as generic messaging with email follow-up.
 
-Account deactivation is not currently represented in the User schema. Adding it requires a product requirement and a schema/authentication change. The API returns a Bearer token in JSON; frontend work should prefer in-memory token storage. An HttpOnly-cookie design would change transport behavior and requires a CSRF strategy.
+Account deactivation is not currently represented in the User schema. Adding it requires a product requirement and a schema/authentication change. The API returns a Bearer token in JSON. The current React client keeps the token and public user object in React memory only: reload clears the session and requires a new login, while an active session remains available to successful script injection. No token is stored in localStorage, sessionStorage, or a cookie. An HttpOnly-cookie design would change transport behavior and require a CSRF strategy.
+
+## Development-only administrator provisioning
+
+There is no dedicated administrator seed script. For local development or an assessment environment, provision a separate administrator account through an authorized database administrator:
+
+1. Register a separate account through the normal public registration form or `POST /api/auth/register` flow.
+2. Confirm the public flow assigned the `employee` role. Public registration rejects a supplied `role` field.
+3. An authorized database administrator opens the `resolveit` database in MongoDB Atlas Data Explorer, locates the account in the users collection using its normalized email, and updates only its `role` field from `employee` to `admin`. Do not change the password hash or other account fields.
+4. Sign out and sign in again. The client keeps session data in memory, and the API reloads the current role from MongoDB when authenticating requests.
+5. Verify that the signed-in account can open the administrator dashboard and that the displayed account role is `admin`.
+
+This is a development-only operational procedure, not an app feature or a seed script. Public registration must never grant or accept `admin`: allowing an unauthenticated caller to choose a privileged role would create an immediate privilege-escalation path. The database edit is restricted to an authorized operator and a separate account. It is unrelated to the MongoDB application database user's permissions: that Atlas database user should receive database-specific `readWrite` on `resolveit` (`readWrite@resolveit`), not a broad cluster-wide role. That database credential is never the same thing as an application user's `admin` role.
 
 The isolated suite uses a fake in-memory User model and temporary local HTTP listeners. Its E11000 case simulates the MongoDB error and does not verify real unique-index enforcement, driver behavior, or CRUD operations. Real MongoDB integration belongs in a separate opt-in suite using an explicitly authorized disposable database.
 
