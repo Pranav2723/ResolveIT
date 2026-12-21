@@ -2,9 +2,9 @@
 
 ## Activity 1 — Mongoose Ticket Schema Review
 
-**Date:** 20 December 2026  
-**Phase:** Phase 2 — Backend foundation  
-**Tool and provider:** CodeZero VS Code extension using OpenRouter  
+**Date:** 20 December 2026
+**Phase:** Phase 2 — Backend foundation
+**Tool and provider:** CodeZero VS Code extension using OpenRouter
 **Reviewed file:** `server/src/models/Ticket.js`
 
 ### Purpose and review findings
@@ -147,3 +147,58 @@ The following 15 user-provided CodeZero screenshots were checked against the fil
 ![Manual verification checklist](screenshots/code0-02-verification-checklist.png)
 
 ![Overall CodeZero security assessment](screenshots/code0-02-security-assessment.png)
+
+## Activity 3 — Ticket API security review and validation follow-up
+
+**Date:** 21 December 2026
+**Phase:** Phase 4 — Ticket management API
+**Review performed by:** The user with CodeZero in VS Code using OpenRouter
+**Review mode:** Read-only; CodeZero did not edit files or run tests
+**Independent follow-up:** Codex inspected the original review, source, tests, and supplied screenshots, then implemented only the justified pagination and test-coverage changes below.
+
+The complete original findings are preserved unchanged in [the Activity 3 review](reviews/CODE0_ACTIVITY_03_REVIEW.md). The following table keeps CodeZero's reported severity separate from the independent assessment. The lifecycle remains exactly `Open → In Progress → Resolved → Closed`, with `Resolved → In Progress`, terminal `Closed`, admin-only status changes, and idempotent same-status requests. No User or Ticket schema changes were made.
+
+| Finding / original severity | Original concern or recommendation | Independent assessment and source evidence | Decision, implementation, and related tests | Remaining limits |
+| --- | --- | --- | --- | --- |
+| **TICKET-01 — Low** | Missing or invalid authentication dependencies could throw and return `500`; validate configuration and make the failure generic. | **Potential configuration risk; existing protections close it.** `config/env.js` validates required JWT and database settings before startup. `createAuthenticate` rejects absent model/secret dependencies at router construction. `server.js` catches startup failures and emits a generic message; `errorHandler.js` returns a generic 500 body. | **No code change.** Kept startup checks and centralized safe errors. The new generic internal-error test exercises response sanitization; startup configuration is confirmed by source inspection. | Startup configuration and MongoDB connection failure paths were not exercised in this test suite; no credentials or `.env` were read. |
+| **TICKET-02 — Medium** | No ownership bypass was detected; add ownership logging and tests for non-owner access. | **Existing protection and coverage.** `ensureOwnerOrAdmin` guards individual read, core-field update, and comment operations. Employee list queries add `createdBy` in `buildTicketFilter`; employee update writes also include owner and Open-state predicates. | **Ownership logging rejected as unnecessary scope.** Existing tests cover cross-user read/update/comment and employee list scoping. No IDOR was reproduced. | No dedicated persistent audit trail exists. |
+| **TICKET-03 — Low** | Admin-only status, assignment, and delete routes are guarded; keep the role checks documented. | **Existing protection and coverage.** `ticketRoutes.js` applies `requireRole('admin')` to status, assignment, and deletion endpoints. | **Retained.** Existing tests deny employee status, assignment, and deletion requests and exercise authorized admin operations. No route or middleware changes were needed. | Route guards are verified with in-memory users, not a live database. |
+| **TICKET-04 — High** | No IDOR was detected; add audit logging to ownership checks. | **Original High severity is not supported by the reported evidence. Existing protection.** Owner checks guard get/update/comment; list queries are user-scoped. Existing tests cover cross-user attempts. | **Broad audit logging rejected.** No IDOR defect was confirmed, and a complete audit subsystem is outside this phase. Source and test coverage were retained. | Persistent security-event auditing could help incident forensics if later required by product or operations. |
+| **TICKET-05 — Medium** | No mass-assignment vector was found; retain explicit allowlists, optionally extract a shared whitelist. | **Existing protection and coverage.** Strict Zod schemas reject unknown fields; controllers explicitly select writable fields for create/update, set comment author from the authenticated user, and handle status/assignment via separate routes. | **Recommendation retained; no abstraction added.** Existing tests cover create and update attempts to change status, owner, assignee, comments, and comment author. | Future route changes must preserve strict schemas and explicit write fields. |
+| **TICKET-06 — High** | Search is escaped and queries are structured; consider restricting input to alphanumeric characters to reduce ReDoS risk. | **False positive for injection; existing protection.** `escapeRegExp` uses standard regex metacharacter escaping, query values are supplied through Mongoose filter objects, and search length is capped at 100. The review reports no demonstrated injection. | **Keep standard escaping; reject an alphanumeric-only restriction.** Updated the regex test to prove `.*` matches literal text only; added a `$where` rejection assertion. | Tests establish validation and literal matching under the fake model; no production-load or database query-plan benchmark was run. |
+| **TICKET-07 — Low** | Validation appears comprehensive; verify every route validates all request parts. | **Existing protection.** Create/update/status/assignment/comment bodies, ticket IDs, and list query inputs use strict Zod schemas. Every route validates its applicable body, path, or query input. | **Retained.** Existing test coverage includes invalid enum/status values, invalid ObjectIds, unknown fields, invalid assignment IDs, and invalid query inputs. | Validation does not replace database constraints or authorization checks. |
+| **TICKET-08 — Medium** | Search escaping may allow ReDoS; page maximum 10,000 may permit costly skips. Suggested stricter escaping or lower cap/cursor pagination. | **Potential pagination performance risk confirmed; regex claim unsubstantiated.** Search has standard escaping and a 100-character limit. Offset pagination allowed up to page 10,000 before this follow-up. | **Accepted lower page cap only.** Maximum page is now 1,000; maximum limit remains 100; maximum offset is `(1000 - 1) × 100 = 99,900`. Rejected unnecessary all-character escaping and cursor redesign. Added max-page, over-limit, and overlong-search tests. | Offset queries can still become slower at large collections; no benchmark was run. Cursor pagination remains out of scope. |
+| **TICKET-09 — Low** | Ownership and comment length checks exist; add per-user comment rate limiting. | **Existing protection; optional enhancement.** `addComment` checks owner/admin and its write filter preserves employee ownership. `commentSchema` trims and limits body to 1–3000 characters. No ownership bypass was found. | **Per-user comment rate limiting deferred.** Existing ownership/validation tests remain; no immediate defect justified a new state store or policy. | Comment posting has no per-user rate limit. Add one if abuse telemetry or product requirements justify it. |
+| **TICKET-10 — Medium** | Assignment accepts valid user IDs and rejects nonexistent users; optionally require active accounts. | **Existing protection; optional product policy.** Assignment validates ObjectId or null and checks `UserModel.findById`. The User schema has no activation field and the ticket requirements impose no assignee role restriction. | **Preserved current assignment rules.** No activation field or role restriction was added. Existing test covers assignment, clearing, and missing users. | User activation/deactivation and assignee eligibility require a separate product/schema decision. |
+| **TICKET-11 — Medium** | Admin can delete any ticket; add deletion audit logging. | **Existing admin protection; optional forensic enhancement.** Delete route is guarded by `requireRole('admin')`; employee denial is tested. | **Persistent audit logging deferred.** No new logging subsystem was added. Existing tests cover employee denial and admin deletion. | Deletion is permanent and there is no persistent audit record or restore flow. |
+| **TICKET-12 — Low** | Ticket/comment responses use field allowlists and omit password hashes; retain the pattern. | **Existing protection; added regression coverage.** `toPublicTicket` and `toPublicComment` construct explicit response objects. | **Retained and tested.** Added a test that seeds sensitive/internal sentinel properties on fake ticket/comment records and asserts only allowlisted response keys are returned. | This response test uses a fake model and does not inspect real serialized database records. |
+| **TICKET-13 — Low** | Centralized errors map known conditions and hide internal details; keep messages consistent and user-friendly. | **Existing protection; added regression coverage.** `errorHandler.js` maps app, validation, cast, duplicate-key, malformed-JSON, and unexpected errors. Unexpected errors produce a generic client response and only a fixed generic log message. | **Retained.** Added a simulated model-error test asserting HTTP 500 returns the generic message without the internal diagnostic sentinel. | The test confirms API response sanitization, not operational monitoring or production log retention. |
+| **TICKET-14 — Medium** | Status writes match the previously observed status; concern was raised about stale updates. Review also employee edits racing status changes. | **Existing atomic protection, with a test gap.** Status writes match `_id` and observed status. Employee writes match `_id`, `createdBy`, and `status: 'Open'`. A missed predicate returns conflict rather than applying stale data. | **No schema/version/session change.** Added deterministic in-memory interleaving tests: simultaneous valid `Resolved` transitions produce one success and one `409`; an admin transition racing an employee edit leaves the title unchanged and returns `409`. | These are simulated conditional-write interleavings. Real MongoDB atomicity and database-level concurrency remain unverified. |
+| **TICKET-15 — Medium** | Review claimed missing tests for concurrency, transitions, mass assignment, extreme pagination/search, ObjectIds, and admin authorization. | **Partially confirmed test-coverage gap.** The original 34 tests already covered lifecycle transitions, stale conditional writes, mass assignment, invalid IDs, cross-user access, and employee attempts at admin endpoints. A direct simultaneous status race, employee/status race, upper pagination boundary, overlong search, sensitive ticket response fields, and generic ticket 500 response lacked focused cases. | **Accepted only the genuine gaps.** Added five test functions; updated the existing regex test. The suite increased from 34 to 39; all 39 passed. The new cases cover simultaneous status writes, employee edit/status interleaving, page 1000 vs 1001, 101-character search, `$where`, response allowlists, and generic internal errors. | All HTTP/model behavior is simulated with in-memory doubles; these tests do not establish live database behavior. |
+| **TICKET-16 — Low** | Code is modular and maintainable; continue linting/formatting and document patterns. | **Positive architectural assessment.** The existing Express router/controller/validation/middleware split and injected model seams remain suitable for this scope. | **Retained existing architecture.** Changes are limited to the page bound, tests, and documentation; no new subsystem or schema change was introduced. | No separate linter or formatter was added. |
+
+### Verification attribution and actual results
+
+CodeZero Activity 3 was performed by the user and was read-only. CodeZero did not make the changes recorded above and did not run the tests. Codex independently reviewed the report and code, implemented the page cap and five regression tests, then ran the suite. The initial sandboxed `npm test` attempt could not bind the tests' temporary `127.0.0.1` listeners (`EPERM`); rerunning with loopback test access completed successfully: **39 passed, 0 failed, 0 skipped**. Before this follow-up, the suite had 34 passing tests. The 39 tests use fake in-memory User/Ticket model doubles and temporary loopback HTTP listeners. No Atlas connection, real MongoDB CRUD, live index enforcement, or database-level concurrency test was performed.
+
+### Activity 3 evidence
+
+All five user-provided Activity 3 screenshot files below were found in `docs/screenshots/`. The Markdown paths are relative to `docs/CODE0_USAGE.md`.
+
+![CodeZero Activity 3 prompt](screenshots/code0-03-prompt.png)
+
+![CodeZero Activity 3 review execution](screenshots/code0-03-review-execution.png)
+
+![CodeZero Activity 3 security assessment and findings](screenshots/code0-03-security-assessment.png)
+
+![CodeZero Activity 3 prioritized recommendations](screenshots/code0-03-prioritized-recommendations.png)
+
+![CodeZero Activity 3 verification checklist](screenshots/code0-03-verification-checklist.png)
+
+### Remaining limitations
+
+- Ticket CRUD and concurrent conditional writes are tested against fake in-memory models; real MongoDB CRUD, Mongoose driver behavior, live indexes, and database-level races remain untested.
+- Offset pagination is capped but can still be slower for large collections; no benchmark or cursor-based pagination was performed.
+- Per-user comment throttling and persistent audit logging for ownership checks/deletion remain future enhancements.
+- The response and generic-error regression tests verify API serialization using the isolated test app, not production deployment behavior.
+- Phase 5 remains unstarted. The user must independently verify this follow-up and approve any next phase.

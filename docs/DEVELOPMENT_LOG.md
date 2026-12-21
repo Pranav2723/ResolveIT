@@ -110,3 +110,31 @@ The following existing screenshots are referenced using paths relative to `docs/
 ![Phase 3 JavaScript syntax check](screenshots/phase-3-security-syntax-check.png)
 
 ![Phase 3 Git review and diff check](screenshots/phase-3-security-git-review.png)
+
+## 2026-12-20 — Phase 4 ticket management API
+
+- The user approved the Phase 4 status lifecycle after the project plan's missing transition graph was identified: `Open → In Progress → Resolved → Closed`; `Resolved → In Progress` is allowed; `Closed` is terminal. Status changes are admin-only. The four statuses already exist in the Ticket schema, so neither the Ticket nor User schema was changed.
+- Added authenticated create, list, read, core-field update, assignment, comment, delete, and status endpoints. Employees are restricted to their own ticket list and details and may update their own core ticket fields only while `Open`. Admins can manage all tickets, assignments, status, and deletion.
+- Added strict Zod validation for bodies, filters, sorting, pagination, and ObjectIds. Create and update schemas reject unknown fields. Search terms are escaped before building the MongoDB regex condition. Public response objects use explicit ticket/comment fields.
+- Status transition writes use `findOneAndUpdate` with both `_id` and the status observed during validation. A competing change that invalidates that old state causes `409`; a concurrent update that already reached the requested status returns an idempotent no-op. Invalid enum values return `400`; unauthorized role updates return `403`; missing tickets return `404`.
+- Final full `npm test` result: **34 tests, 34 passed, 0 failed, 0 skipped**, duration `593.804125 ms`. This preserves all 15 Phase 3 auth tests and includes 19 ticket operation/status tests. JavaScript syntax checks passed across `server/src` and `server/test`; `git diff --check` passed.
+- Tests use an in-memory User/Ticket model double and temporary loopback HTTP listeners. Ticket CRUD and stale-writer behavior are simulated. The suite did not contact Atlas or test actual MongoDB CRUD, Mongoose driver behavior, live indexes, or database-level concurrent updates. No development database was read or modified.
+- CodeZero Activity 3 has not been performed by Codex. Phase 4 is stopped at the user-led review checkpoint; Phase 5 has not started. No Phase 4 commit or push was created.
+- The user subsequently created the Phase 3 authentication commit `4d39359 feat(auth): implement authentication, authorization and security hardening`; its history entry and the existing screenshot are present. No Phase 4 commit or push was created.
+
+### Phase 3 commit evidence
+
+The existing Phase 3 commit screenshot was found at `docs/screenshots/phase-3-git-commit.png` and is referenced with a path relative to this document.
+
+![Phase 3 Git commit evidence](screenshots/phase-3-git-commit.png)
+
+## 2026-12-21 — Phase 4 CodeZero Activity 3 validation and security follow-up
+
+- The user completed CodeZero Activity 3 as a read-only review. CodeZero did not modify files or run commands. The complete original 16-finding review is preserved at `docs/reviews/CODE0_ACTIVITY_03_REVIEW.md`; its five supplied screenshots are referenced in `docs/CODE0_USAGE.md` using relative Markdown paths.
+- Independently assessed each finding against the current ticket routes, controller, validation, middleware, and the existing 34-test suite. The reported High TICKET-04 did not identify an IDOR; ownership checks and cross-user tests already existed. TICKET-06's search injection concern was not reproduced: standard regex escaping, structured Mongoose query objects, a 100-character limit, and strict query validation were present. Much of TICKET-15's claimed missing coverage was already in the 34 tests.
+- Reduced maximum list page from `10000` to `1000`; maximum `limit` remains `100`, so the maximum offset is `99,900`. Preserved standard regex escaping and offset pagination. No User/Ticket schema or API response contract was changed.
+- Added five focused tests (updated the existing regex literal test): page boundary/over-limit and search-length/`$where` rejection; employee edit interleaved with admin status change; simultaneous valid status transitions; ticket/comment response allowlists; and generic unexpected-error responses. Existing tests already cover ownership, admin-only operations, mass assignment, invalid ObjectIds, invalid transitions, and stale conditional status writes.
+- Verification: `npm test` passed **39 tests, 39 passed, 0 failed, 0 skipped**, duration `582.432042 ms` (34 earlier tests preserved plus five additions). The first sandbox attempt could not bind test listeners (`EPERM`); the successful run used local loopback access. The exact JavaScript syntax check command passed for all files under `server/src` and `server/test`. `git diff --check` passed after removing Markdown trailing whitespace.
+- `git check-ignore -v server/.env` confirmed `.gitignore` line 2 ignores it; `git ls-files server/.env` returned no tracked file. A filename-only tracked/changed-file audit found no credential or secret files. No credential file contents were read, no Atlas connection was made, and no MongoDB data was accessed.
+- The tests use in-memory User/Ticket model doubles and temporary loopback HTTP listeners. Conditional write and concurrent race cases are simulations; real MongoDB CRUD, live indexes, Mongoose driver behavior, and database-level concurrency remain untested.
+- Phase 4 security review follow-up and documentation are complete. User independent verification and approval remain pending. Phase 5 has not started; no commit or push was made.

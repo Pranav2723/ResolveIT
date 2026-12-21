@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import healthRoutes from './routes/healthRoutes.js';
 
-export function createApp({ clientOrigin = 'http://localhost:5173', authRouter = express.Router() } = {}) {
+export function createApp({ clientOrigin = 'http://localhost:5173', authRouter = express.Router(), ticketRouter = express.Router() } = {}) {
   const app = express();
 
   app.disable('x-powered-by');
@@ -16,6 +16,7 @@ export function createApp({ clientOrigin = 'http://localhost:5173', authRouter =
 
   app.use('/api', healthRoutes);
   app.use('/api/auth', authRouter);
+  app.use('/api/tickets', ticketRouter);
   app.use(notFoundHandler);
   app.use(errorHandler);
 

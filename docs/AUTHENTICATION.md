@@ -88,7 +88,7 @@ Success (`200 OK`) returns only the current user's public fields:
 }
 ```
 
-Missing, malformed, invalid, expired, or no-longer-valid tokens return `401 Unauthorized`. Role restrictions use `requireRole(...)`; ownership checks can use `requireOwnerOrAdmin(...)` or `assertOwnerOrAdmin(...)`. These helpers are ready for protected ticket/admin routes in later phases; Phase 3 does not add ticket management endpoints.
+Missing, malformed, invalid, expired, or no-longer-valid tokens return `401 Unauthorized`. Role restrictions use `requireRole(...)`; ownership checks use `requireOwnerOrAdmin(...)` or `assertOwnerOrAdmin(...)` in the Phase 4 ticket routes. See `docs/TICKET_API.md` for ticket permissions and endpoint behavior. Phase 3 itself did not add ticket management endpoints.
 
 ## Rate limits and verification scope
 

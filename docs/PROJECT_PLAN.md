@@ -24,7 +24,7 @@ Use a root npm workspace with `client/` for Vite/React and `server/` for Express
 4. **Ticket APIs:** CRUD, assignment, comments, validation, search/filter/pagination. Pause for the Code0 validation review.
 5. **React frontend:** app shell, authentication pages, dashboard, ticket list/details/form, profile, responsive feedback states. Pause for Code0 ticket-form review.
 6. **Integration:** connect the React app to the API and exercise employee/admin workflows.
-7. **Testing and debugging:** isolated-database Jest/Supertest API tests; pause for Code0 test-case generation or improvement, then independently inspect and verify.
+7. **Testing and debugging:** expand coverage with the existing Node.js test runner; any real database integration must use a separately authorized disposable database. Pause for CodeZero test-case review, then independently inspect and verify.
 8. **Documentation and GitHub preparation:** complete technical docs and usage instructions. No push or deployment without explicit approval.
 
 ## Decisions and Assumptions
@@ -61,4 +61,16 @@ The user completed CodeZero Activity 2 independently in VS Code as a read-only r
 
 The user's independent verification is recorded in `docs/DEVELOPMENT_LOG.md`: `npm test` reported 15 tests, 15 passed, 0 failed, 0 skipped in `556.894417 ms`; JavaScript syntax checks passed; `server/.env` was confirmed ignored by `.gitignore` line 2; and `git diff --check` passed. This is the user's reported run, distinct from earlier test output in the saved screenshots. Tests use a fake in-memory User model and temporary loopback HTTP listeners; E11000 is simulated. No Atlas connection, CRUD, live duplicate-index enforcement, or real database integration was tested. Per-account and IP limiting use process-local state and are not coordinated across instances. See `docs/AUTHENTICATION.md` and `docs/CODE0_USAGE.md` for remaining limits.
 
-**Phase 3 implementation: complete. Independent automated verification: complete. Phase 3 Git commit: pending until the user executes it.** Phase 4 has not started and must remain on hold until the user approves continuing.
+**Phase 3 implementation: complete. Independent automated verification: complete. Phase 3 Git commit: complete (`4d39359 feat(auth): implement authentication, authorization and security hardening`).** At the original Phase 3 checkpoint, Phase 4 had not started. The user subsequently approved Phase 4; its implementation and verification are recorded below.
+
+## Phase 4 Status — Implementation, review follow-up, and automated verification complete
+
+The authenticated ticket API is implemented under `/api/tickets`. Employees create tickets and can list, read, comment on, and edit core fields of their own tickets while status is `Open`. Administrators can list/read all tickets, edit core fields, assign or clear assignees, update status, comment, and delete tickets. List access is scoped in the database query for employees. All request bodies, query parameters, and MongoDB ObjectIds are validated; request field allowlists and escaped search text prevent mass assignment and query injection.
+
+The approved lifecycle is `Open → In Progress → Resolved → Closed`, with `Resolved → In Progress` permitted when work resumes. `Closed` is terminal. Only admins may update status; a same-status request returns an idempotent `200` no-op. Invalid values return `400`, invalid transitions return `409`, unauthorized status changes return `403`, and missing tickets return `404`. Status writes use a conditional MongoDB update matching both `_id` and the previously checked status; stale competing updates return `409`. The existing Ticket schema already supports these statuses and was not changed.
+
+The user-approved lifecycle and complete endpoint contract are documented in `docs/TICKET_API.md`. After CodeZero Activity 3, independent validation confirmed the existing protections and reduced maximum page from `10000` to `1000`, retaining maximum limit `100` (maximum offset `99,900`). The existing safe regex escaping remains; search is capped at 100 characters. Added five focused tests for the page/search boundaries, employee edit/status race, simultaneous status transitions, public response allowlists, and generic internal errors. The suite now contains 39 tests (34 existing plus five added); the expanded run passed **39 tests, 39 passed, 0 failed, 0 skipped**. JavaScript syntax checks and `git diff --check` passed.
+
+Tests use in-memory model doubles and temporary loopback HTTP listeners. The concurrent status and employee edit/status cases are deterministic simulations of conditional-write interleavings, not real database concurrency. Tests do not access Atlas or verify real MongoDB CRUD, driver behavior, live indexes, or database-level concurrency. CodeZero Activity 3 was performed by the user as an independent read-only review; Codex then assessed the findings and implemented only justified follow-ups. The original review and all five supplied screenshots are recorded in `docs/CODE0_USAGE.md`.
+
+**Phase 4 implementation, security review follow-up, documentation, and automated verification: complete. User's independent verification and approval of this follow-up: pending. Phase 5 has not started and requires separate user approval.** No commit or push was created.
