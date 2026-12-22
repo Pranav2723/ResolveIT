@@ -26,6 +26,9 @@ export function errorHandler(error, _req, res, next) {
   } else if (error?.code === 11000) {
     statusCode = 409;
     message = 'A record with one of these values already exists.';
+  } else if (error?.type === 'entity.too.large') {
+    statusCode = 413;
+    message = 'Request body is too large.';
   } else if (error instanceof SyntaxError && error.status === 400 && 'body' in error) {
     statusCode = 400;
     message = 'The request body must contain valid JSON.';

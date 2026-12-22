@@ -200,6 +200,8 @@ The developer reports having manually tested the employee experience and provisi
 | Employee dashboard display | **Passed** | Supplied employee dashboard screenshot shows a signed-in employee and dashboard content. It establishes displayed state, not every dashboard action. |
 | Separate administrator provisioning | **Passed** | Developer reports the separate account was provisioned through Atlas; supplied admin dashboard and ticket-queue screenshots show an authenticated Admin role. This is developer-reported manual provisioning, not a Codex database operation. |
 | Administrator dashboard display | **Passed** | Supplied admin dashboard screenshot shows the Admin role and admin dashboard. |
+| Responsive layout check | **Developer-reported passed; not independently verified** | The developer reports manually checking responsiveness. No per-viewport browser/version results or matching responsive screenshots were supplied for this final review. |
+| Basic accessibility check | **Developer-reported passed; not independently verified** | The developer reports a basic manual accessibility check. No screen-reader session, audit output, or detailed checklist results were supplied; no automated accessibility audit is claimed. |
 | Ticket creation and persisted result | **Not Verified** | The supplied ticket-form screenshot shows an empty form, not a submission or resulting ticket. No outcome-specific manual result was supplied. |
 | Ticket editing | **Not Verified** | No edit interaction/result screenshot or itemized result was supplied. |
 | Ticket comments | **Not Verified** | No comment interaction/result screenshot or itemized result was supplied. |
@@ -301,3 +303,112 @@ server/test/ticket.test.js
 ```
 
 **Phase 5 remains pending developer approval at the final pre-commit checkpoint.** No commit, push, Phase 6 work, deployment, or MongoDB Atlas connection was performed for this documentation/verification task.
+
+## 2026-12-21 — Phase 5 commit verification and Phase 6.1 test preparation
+
+### Baseline and scope
+
+Verified the current `HEAD` is `8abea2` (`feat(frontend): add ResolveIT ticket management UI`). The worktree was clean before adding Phase 6.1 artifacts. This confirms the Phase 5 implementation commit is present and supersedes the older Phase 5 pre-commit status above. Phase 6.1 was limited to test planning and Postman preparation; no application source was changed.
+
+Inspected the existing backend routes, validators, controllers, test suites, and frontend helper tests. The API surface used in the plan is `GET /api/health`; `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`; and authenticated ticket create/list/read/update/comment routes with admin-only assignment, status, and delete operations. Public registration creates employees only. Ticket lifecycle values are exactly `Open`, `In Progress`, `Resolved`, and `Closed`; `Resolved → In Progress` is allowed, `Closed` is terminal, and only admins can update status. Existing contracts are documented in the plan and collection; no API or schema change was made.
+
+### Preparation artifacts
+
+- `docs/TEST_PLAN.md` records objectives, test scope/strategy, API and integration approach, security/frontend/responsiveness/accessibility checks, environment, tools, entry/exit criteria, schedule, evidence, and limits.
+- `docs/TEST_CASES.md` contains **99** detailed cases: Health 1, Authentication 18, Ticket Management 32, Ticket Lifecycle 10, Frontend 21, Security 17. Every case has ID, module, scenario, preconditions, test data, steps, expected and actual result, status, priority, and screenshot-evidence field. **67** are marked Passed solely from the matching historical automated/helper or developer-reported evidence recorded in the project; **32** are Not Executed. These are not 67 live Phase 6 tests, and there are no Phase 6 failures because Phase 6 live testing was not run. CORS remains Not Executed because the earlier developer report covered the configured localhost origin but not a disallowed-origin response.
+- `docs/MANUAL_TESTING_GUIDE.md` gives safe target setup, Postman variable configuration, ordered API and browser workflow, outcome recording, cleanup constraints, and 14 exact screenshot capture instructions.
+- `docs/postman/ResolveIT.postman_collection.json` contains nine requested folders and **69** requests. Each request carries its case ID, preconditions, expected HTTP status, auth requirement, data mutation note, and response test script. Current-status changes assert expected statuses. The final stale-state requests are sequential; they do not assert true simultaneous database concurrency. Cleanup is guarded by a current-run collection-variable allowlist and a nonempty admin token.
+- `docs/postman/ResolveIT.postman_environment.json` defaults to backend `http://localhost:5001`, API prefix `/api`, and frontend `http://localhost:5173`. Credential, token, and ID fields are blank; `invalid_token` is the safe literal `not.a.jwt`. No real credentials were added.
+
+### Actual checks
+
+- JSON parse and custom structural validation passed: exact nine folder names, 69 requests, required request metadata/assertions, API origin and prefix, blank sensitive values, and sequential stale-state assertions.
+- **170** Postman test/pre-request script lines parsed as JavaScript. No official Postman collection-schema validator was available or used; the result is a local structural check, not an official schema certification.
+- `npm --prefix client test` — **passed: 14 tests, 14 passed, 0 failed, 0 skipped** (135.287417 ms). These are frontend helper tests, not rendered React or browser tests.
+- `npm test` — the default sandbox run failed because backend test HTTP listeners on `127.0.0.1` were denied with `EPERM`. The authorized rerun with loopback access **passed: 53 tests, 53 passed, 0 failed, 0 skipped** (582.936291 ms). This includes 39 backend tests with in-memory model doubles and temporary loopback HTTP listeners plus 14 frontend helper tests. It is not MongoDB integration.
+- `npm --prefix client run build` — **passed**, Vite transformed 126 modules and built in 974 ms.
+- `git diff --check` — passed with no tracked whitespace errors; a separate scan also passed for trailing whitespace across all seven changed/added Phase 6.1 artifacts (the new files are untracked and therefore are not inspected by plain `git diff --check`).
+- `git check-ignore -v server/.env client/.env` — both paths are ignored by `.gitignore` line 2. `git ls-files server/.env client/.env` returned no output; neither file is tracked. Their contents were not read.
+- Final `git status --short` contained only `docs/DEVELOPMENT_LOG.md`, `docs/PROJECT_PLAN.md`, and the new Phase 6.1 documentation/Postman files. `git diff --name-only -- client server` returned no output; no application source is changed. No credentials, `.env` files, `node_modules`, or generated build output appear in the candidate list.
+
+### Evidence and boundaries
+
+The existing `docs/screenshots/` history was preserved. No `phase-6-*` screenshot exists or was created, and no missing image reference was added. The 14 suggested filenames/instructions are a capture checklist only. No Postman request, local backend integration, browser workflow, MongoDB/Atlas connection, or database write was performed. No account or ticket data was created or deleted. CodeZero was not run. The plan and guide distinguish historical model-double/helper results from future live API, browser, and MongoDB integration checks.
+
+The Postman environment export must remain unpopulated in Git. Before any later live run, the developer must approve and privately verify a disposable local target; public employee registration creates persistent user records and there is no user-delete route. Run the rate-limit folder only after restarting the isolated backend, since the login limiter is process-local. Only session-tracked disposable tickets may be deleted. The stale contender Postman requests are sequential and cannot establish simultaneous database concurrency.
+
+**Phase 6.1 preparation artifacts and baseline checks are complete. Phase 6.2 live integration testing is not started and requires explicit developer approval. No source changes, commit, push, Atlas access, or CodeZero activity occurred.**
+
+## 2026-12-21 — Phase 6.2 Postman execution report and evidence review
+
+### Developer-reported execution
+
+The developer reports manual execution against the local development backend at `http://localhost:5001`, with these results: Health Check 1/1, Authentication 11/11, Employee Ticket Operations 10/10, Administrator Ticket Operations 7/7, Ticket Lifecycle 13/13, Input Validation 11/11, Authorization and Security 8/8, Rate Limiting 6/6, and Test Data Cleanup 2/2; **69/69 requests reported passed** in total. This is the developer's report. Codex did not rerun Postman, call the backend, or connect to MongoDB.
+
+### Screenshot evidence review
+
+Created [`docs/API_TEST_REPORT.md`](API_TEST_REPORT.md) with request-by-request collection IDs, expected codes, visible response codes, evidence links, and follow-up items. The screenshot directory contains 69 Phase 6 files: 68 request-result captures and one environment capture. All screenshot references in the report were checked against existing files. No byte-identical duplicate images were found. The `TC-AUTH-011` request (`GET /api/auth/me` without a token) has no matching screenshot; the existing no-token ticket-list capture is a different request.
+
+The screenshots do not support an independently verified 69/69 result:
+
+- The expired-token capture for `TC-AUTH-013` shows HTTP 200, while the collection expects 401.
+- All three `TC-SEC-004` cross-employee read/edit/comment captures show 401 instead of the expected 403, so ownership denial was not demonstrated in those captures.
+- `TC-SEC-007` oversized-search screenshot shows an unresolved `{{oversized_search}}` variable and a response about an input that is too small; it does not demonstrate the intended oversized-input case.
+- Both `TC-TKT-031` cleanup captures show unresolved ticket-ID placeholders. The visible 200/body cannot establish that the target requests were actually sent with the tracked ticket IDs or that cleanup completed.
+- The six rate-limit captures show five 401 statuses followed by 429. No screenshot shows the `Retry-After` header; the collection's 429 script asserts status and safe error body, not that header.
+- The CORS capture shows 204, but the response headers needed to inspect the policy are not visible. Ticket stale contenders are sequential, not proof of simultaneous database concurrency.
+
+The successful registration/login screenshots expose bearer JWTs and account data. Current-user and expired-token screenshots expose account identity/internal IDs. Ticket response captures show generated record IDs and test content. The environment-editor screenshot has blank credential fields and no visible plaintext database credential, but it includes account/workspace UI and unrelated private panel content. These images need redaction or exclusion before commit. The report names the directly identified sensitive files and records that no plaintext password or MongoDB URI was legible. No token or account values are reproduced here.
+
+### Interpretation and limitations
+
+The local collection environment template has blank credential, token, and ID values. The manual run is described as targeting the development backend; the supplied evidence does not establish the database identity or that it was isolated/disposable. A health response of 200 with `database: connected` proves only the connection state displayed at capture time. It does not establish CRUD testing, isolation, or live database concurrency. Existing automated tests remain model-double tests rather than real MongoDB integration tests.
+
+The Phase 6.1 statements above that there were no live Phase 6 requests or screenshots describe the original preparation checkpoint. This entry supersedes them for current status while preserving that history. The developer's 69/69 report is recorded, but the supplied captures contain mismatches and incomplete evidence; see the report's follow-up list before calling all 69 requests verified. No source code or database was changed, and no screenshots were altered in this review.
+
+## 2026-12-22 — Phase 6.3 corrective evidence review and documentation reconciliation
+
+The developer reports completing corrective Postman testing. Codex performed a read-only review of the current Phase 6 screenshot files, the existing collection and its scripts, the blank Postman environment template, and the Phase 6 documentation. No live API requests were sent, MongoDB or Atlas was accessed, application source/Postman requests/screenshots were modified, and no test data was deleted.
+
+The current screenshot directory contains 78 `phase-6*` files. Corrected evidence now shows `GET /api/auth/me` without a token returning 401 with a generic Bearer-token error (`phase-6-api-no-token.png`); each of the three cross-employee read/edit/comment requests returning 403 with a generic permission-denied body; and the rate limiter returning 429. The new oversized-search screenshot shows 400 with a validation body stating the search exceeds the 100-character maximum. A primary-user ticket read returns 200 with the existing edited title and an empty comments list; no before/after probe values are shown, so the no-mutation check is partial.
+
+The following findings remain unresolved: `TC-AUTH-013` has no current expired-token screenshot (the previously cited `phase-6-api-expired-jwt.png` is absent; malformed-token evidence is not expiry evidence); both `TC-TKT-031` cleanup screenshots still show unresolved ID placeholders despite displaying 200 and “Ticket deleted”; and no screenshot shows the `Retry-After` header. The cleanup guard in the collection must remain intact. Neither screenshot response text nor an unresolved request URL proves that current-session allowlisted records were deleted. Exact oversized-search length is also not visible, although the response body confirms the over-limit validation path.
+
+The original developer report of 69/69 remains recorded as reported, not independently verified as a corrected complete run. No confirmed application defect is established by the current evidence. The three corrected 403 results supersede the original 401 ownership captures for current evidence; the old reported expired-token 200 remains inconclusive because the token's validity/expiry provenance is not established. The evidence is not sufficient to certify all 69 requests as passed.
+
+Security review: every current capture includes identifiable Postman account/workspace chrome. `phase-6-api-employee-login.png` and `phase-6-api-admin-login.png` visibly expose bearer JWTs; treat those values as exposed, do not reproduce them, and privately verify expiry or arrange authorized signing-key rotation if still usable. Current-user and second-user identity screenshots expose names/emails/internal IDs, and ticket response screenshots expose ticket/user IDs or test content. Exact filenames and handling are in `docs/API_TEST_REPORT.md`. No plaintext password, MongoDB URI, API key, or populated environment export was visible. `server/.env` and `client/.env` are ignored/not tracked; the repository contains only the Postman environment template with credential/token/ID fields blank and a fixed malformed-token fixture. This does not establish the contents of any private local environment.
+
+Updated documentation: `docs/API_TEST_REPORT.md`, `docs/CORRECTIVE_TESTING_GUIDE.md`, `docs/PROJECT_PLAN.md`, `docs/MANUAL_TESTING_GUIDE.md`, `docs/TEST_PLAN.md`, `docs/TEST_CASES.md`, and `README.md`. Historical Phase 6.1/6.2 results remain labeled as historical or developer-reported. Documentation and repository consistency checks are recorded in the Phase 6.3 completion response; no automated application tests were run because this checkpoint was evidence/documentation only.
+
+**Phase 6.3 review and documentation reconciliation: complete. Phase 6 evidence readiness: incomplete pending a genuine expired-token 401 capture, verified current-session allowlisted cleanup and post-delete absence, `Retry-After` header evidence, and redaction of sensitive screenshots before any commit. Phase 7 has not started.**
+
+## 2026-12-22 — Phase 6.6 CodeZero Activity 5 review checkpoint
+
+The developer reports that CodeZero Activity 5 completed with **PASS WITH RECOMMENDATIONS**. The original Activity 5 report, prompt, and screenshots were not supplied in this workspace during the documentation reconciliation, so this log records only the developer-provided verdict and does not invent CodeZero findings or evidence. The independent checks and the distinction between CodeZero and Codex work are recorded in `docs/CODE0_USAGE.md`.
+
+## 2026-12-22 — Phase 6.7 independent verification series
+
+The developer requested an independent source, security, frontend, and regression review of the CodeZero Activity 5 checkpoint. Phase 6.7.1 records the specific review findings and outcome below; the umbrella review did not authorize scope expansion or unrelated application changes.
+
+## 2026-12-22 — Phase 6.7.1 application security and regression review
+
+Codex independently reviewed the requested backend security controls, frontend behavior, CodeZero findings, and regression baseline. No confirmed authentication, authorization, ticket ownership, or lifecycle bypass was identified. The review confirmed employee comment authorization and clarified the frontend test count. A correctly signed expired-token rejection and overlong-search 400 response are covered by automated tests; no live MongoDB integration is established. Process-local rate limits, absence of early JWT revocation and user deletion, memory-only auth, a potentially never-settling request, lack of browser/component tests, lack of an automated accessibility audit, and evidence redaction gaps were retained as limitations or follow-up items rather than application defects.
+
+The independent review identified one low-severity parser error mapping issue for a JSON request exceeding the configured 100 KB limit: the body-parser `entity.too.large` error was being returned as HTTP 500. This finding was assigned to Codex's targeted Phase 6.7.2 correction, not attributed to CodeZero. Phase 6.7.1 did not alter source, tests, documentation, screenshots, or data.
+
+## 2026-12-22 — Phase 6.7.2 targeted HTTP 413 correction
+
+With the user's approval for this specific correction, Codex added a focused automated regression and corrected centralized handling for the body parser's specific `entity.too.large` condition. Before correction, a valid JSON request larger than 100 KB returned HTTP 500 and was logged as an unhandled API error. After correction, the same class of request returns HTTP 413 with the generic response `{ "error": { "message": "Request body is too large." } }`. The existing 100 KB limit is unchanged; the response does not include request contents or parser internals. The regression confirms a submitted sentinel is not echoed and the fake registration model receives zero calls, so route business logic is not reached. The HTTP 413 is not logged through the generic unhandled-server-error path.
+
+Actual targeted verification recorded at that checkpoint: `npm test` **54 passed, 0 failed, 0 skipped** (40 backend, 14 frontend); standalone frontend tests **14 passed, 0 failed, 0 skipped**; Vite production build passed; JavaScript syntax checks passed; and `git diff --check` passed. The tests use in-memory model doubles and temporary loopback listeners. They are not live MongoDB integration or real database concurrency tests. The developer-reported corrected Postman 69/69 total remains unverified as a full corrected run.
+
+## Phase 6.8 — Documentation and submission preparation status
+
+Application implementation and the targeted HTTP 413 regression are complete. Documentation now records the current automated baseline and keeps earlier 39/53 and other historical counts in their original context. Final submission preparation is still pending: genuine expired-token screenshot, `Retry-After` header evidence, guarded current-session ticket cleanup, remaining partial Postman evidence, screenshot redaction, and the final repository-wide sensitive-information audit. No claim that the repository is safe to push is made. No Phase 7 work, commit, push, deployment, or live database access is recorded for this checkpoint.
+
+### Phase 6.8 documentation validation — 2026-12-22
+
+- The repository-wide root test attempt in the restricted sandbox could not bind temporary `127.0.0.1` listeners (`EPERM`). The authorized loopback rerun passed **54/54** (40 backend, 14 frontend; 0 failed, 0 skipped; 596.950291 ms). This uses in-memory model doubles and loopback HTTP listeners; it is not a live MongoDB integration test.
+- `npm --prefix client test` passed **14/14**, 0 failed, 0 skipped. `npm --prefix client run build` passed (Vite transformed 126 modules; 680 ms). `find server/src server/test client/src -type f -name '*.js' -print0 | xargs -0 -n1 node --check` passed without output.
+- Both Postman JSON files parsed successfully. A Markdown link-target check covered 170 relative links across 14 Markdown files, including local heading anchors; all relative targets exist. No Mermaid renderer (`mmdc`) was available; the added architecture flowchart was inspected as a fenced Mermaid block, but it was not renderer-validated.
+- `git diff --check` passed. No Postman collection, environment template, screenshot, source file, test, dependency, or database record was changed during the Phase 6.8 documentation pass. No `.env` contents were accessed. Existing untracked Phase 6 Postman/screenshot artifacts remain part of the pending evidence/security review and were not changed.

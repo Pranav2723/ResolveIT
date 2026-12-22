@@ -2,6 +2,8 @@
 
 The Phase 3 authentication API is mounted under `/api/auth`. Public registration always creates an `employee`. A request containing a `role` field is rejected; privileged roles must be assigned through an authorized administrative process, not public signup.
 
+The Express JSON parser is capped at 100 KB before authentication routes run. A JSON body above that limit returns HTTP `413 Payload Too Large` with `{ "error": { "message": "Request body is too large." } }`; the response does not echo the request or disclose parser internals.
+
 Passwords must contain at least 12 characters and no more than 72 UTF-8 bytes, matching bcrypt's supported input length. Passwords are hashed with bcryptjs using 12 salt rounds. The plaintext password and password hash are never included in an API response.
 
 JWTs are signed with HS256 using `JWT_SECRET` from `server/.env`. `JWT_EXPIRES_IN` controls their lifetime and defaults to `1h`; accepted forms are positive durations such as `15m`, `1h`, or `7d`. Protected routes verify the signature, algorithm, issuer, audience, and expiration, then load the current user from MongoDB so current role changes take effect immediately. Tokens cannot currently be revoked before expiry; revocation/versioning remains a future session-design decision.
@@ -123,3 +125,7 @@ The user independently verified the completed Phase 3 work in the VS Code termin
 ![Earlier Phase 3 security test output; not the user's latest 556.894417 ms run](screenshots/phase-3-security-test-results.png)
 
 The screenshot shows an earlier 15-test run with a different duration; no screenshot of the user's latest terminal output was supplied. These results do not include a real MongoDB integration test. The E11000 case remains simulated, and live duplicate-index enforcement, CRUD behavior, and Atlas connectivity were not tested as part of Phase 3 automated verification.
+
+## Current regression-suite note
+
+The latest verified repository suite has 40 backend tests and 14 frontend helper tests (54 total), with zero failures or skips. The backend suite includes correctly signed expired-token rejection and the parser-level oversized JSON 413 regression; the latter applies before authentication route logic. These tests use local listeners and in-memory model doubles rather than a live MongoDB connection. The Phase 3 verification record above remains an accurate historical result from that phase.

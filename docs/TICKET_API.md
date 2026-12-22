@@ -226,7 +226,13 @@ Success is `200 OK`; an employee receives `403`; an invalid ID is `400`; a missi
 
 ## Error responses
 
-Errors use the centralized shape:
+Express parses JSON bodies before the routes with a **100 KB** limit. A larger JSON request is rejected before authentication, validation, controller, or database work with **413 Payload Too Large** and this safe response:
+
+```json
+{ "error": { "message": "Request body is too large." } }
+```
+
+Errors use the centralized shape for other API failures:
 
 ```json
 {
@@ -239,7 +245,7 @@ Errors use the centralized shape:
 }
 ```
 
-Common statuses are `400` for invalid request data, `401` for missing/invalid authentication, `403` for an authenticated user without permission, `404` for a missing ticket/assignee, `409` for lifecycle conflicts or stale concurrent status changes, and `500` for unexpected server errors. Internal database details are not returned.
+Common statuses are `400` for invalid request data, `401` for missing/invalid authentication, `403` for an authenticated user without permission, `404` for a missing ticket/assignee, `409` for lifecycle conflicts or stale concurrent status changes, `413` for a JSON body over 100 KB, and `500` for unexpected server errors. The 413 body is generic; it does not include request contents, parser internals, or a stack trace. Internal database details are not returned.
 
 ## Testing and limitations
 
@@ -250,4 +256,4 @@ npm test
 find server/src server/test -type f -name '*.js' -print0 | xargs -0 -n1 node --check
 ```
 
-The initial Phase 4 verification reported 34 tests passed, 0 failed, 0 skipped. After the user-performed CodeZero Activity 3 review, the expanded suite reported 39 tests passed, 0 failed, 0 skipped. Tests use in-memory User and Ticket model doubles and temporary loopback HTTP listeners. Ticket CRUD, conditional writes, and status/employee-edit race scenarios are simulated; the tests do not contact Atlas or prove live MongoDB CRUD, driver behavior, index enforcement, or database-level concurrent updates. Real MongoDB integration remains untested and would require a separately authorized disposable database. Pagination uses bounded offset/limit queries. Authentication rate limits remain process-local as documented in `docs/AUTHENTICATION.md`.
+Historical Phase 4 verification reported 34 tests, then 39 tests after Activity 3. The latest verified suite reports 40 backend tests and 14 frontend tests (54 total), 0 failed, and 0 skipped. The additional backend regression covers oversized JSON and the safe 413 response. Tests use in-memory User and Ticket model doubles and temporary loopback HTTP listeners. Ticket CRUD, conditional writes, and status/employee-edit race scenarios are simulated; the tests do not contact Atlas or prove live MongoDB CRUD, driver behavior, index enforcement, or database-level concurrent updates. Real MongoDB integration remains untested and would require a separately authorized disposable database. Pagination uses bounded offset/limit queries. Authentication rate limits remain process-local as documented in `docs/AUTHENTICATION.md`.

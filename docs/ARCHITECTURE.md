@@ -55,13 +55,30 @@ Password hashing uses bcrypt cost 12 outside isolated test configuration. Contro
 
 ## Request flow
 
-Express applies Helmet, CORS, and a bounded JSON body parser before API routes. `POST /api/auth/register` and `POST /api/auth/login` use strict Zod body validation and separate IP rate limits. Registration fixes the role to `employee`; a supplied `role` field is rejected. `GET /api/auth/me` requires a valid Bearer token and reloads the user from MongoDB. All `/api/tickets` routes require the same Bearer authentication middleware. Employees are scoped to their own tickets, and reusable role and ownership helpers are applied on the server. Ticket request bodies, query parameters, and path IDs use strict Zod validation. Ticket creation and updates use explicit field allowlists; search text is regex-escaped before it reaches MongoDB.
+Express applies Helmet, CORS, and a JSON body parser capped at 100 KB before API routes. A larger JSON body is rejected by the parser with HTTP 413 and the generic `{ error: { message: "Request body is too large." } }` format before route business logic. `POST /api/auth/register` and `POST /api/auth/login` use strict Zod body validation and separate IP rate limits. Registration fixes the role to `employee`; a supplied `role` field is rejected. `GET /api/auth/me` requires a valid Bearer token and reloads the user from MongoDB. All `/api/tickets` routes require the same Bearer authentication middleware. Employees are scoped to their own tickets, and reusable role and ownership helpers are applied on the server. Ticket request bodies, query parameters, and path IDs use strict Zod validation. Ticket creation and updates use explicit field allowlists; search text is regex-escaped before it reaches MongoDB.
 
 The ticket lifecycle is `Open → In Progress → Resolved → Closed`, with `Resolved → In Progress` allowed and `Closed` terminal. Only admins can update status. A status write matches both the ticket `_id` and the current status that was checked before the transition, so concurrent/stale writers cannot apply a transition based on an obsolete state. A stale update returns `409`; requesting the current status is an idempotent no-op. Employee core-field writes similarly match `_id`, `createdBy`, and `status: 'Open'` in the database operation. These conditional-write protections were checked with in-memory race simulations; database-level concurrency has not been verified. This lifecycle was approved by the user and uses the existing schema enum without schema changes. Ticket list pagination is bounded to page `1000` and limit `100`, for a maximum offset of `99,900`; search text is limited to 100 characters and regex-escaped. Endpoint details and validation limits are in `docs/TICKET_API.md`.
 
-Login also uses normalized per-email failed-attempt state: five failures trigger a temporary 15-minute throttle, successful authentication resets it, and throttled responses remain generic. Unknown routes become a 404 `AppError`; the final error middleware maps application, validation, Mongoose cast, duplicate-key, malformed-JSON, and rate-limit errors to safe HTTP responses. Endpoint examples and operational limits for auth are in `docs/AUTHENTICATION.md`.
+Login also uses normalized per-email failed-attempt state: five failures trigger a temporary 15-minute throttle, successful authentication resets it, and throttled responses remain generic. Unknown routes become a 404 `AppError`; the final error middleware maps application, validation, Mongoose cast, duplicate-key, malformed-JSON, oversized-JSON (`413`), and rate-limit errors to safe HTTP responses. Endpoint examples and operational limits for auth are in `docs/AUTHENTICATION.md`.
 
 Authentication and ticket HTTP tests use in-memory model doubles and temporary local listeners, so `npm test` does not connect to or modify Atlas. JWT tests exercise algorithm, signature, issuer, audience, and expiry rejection. Ticket tests simulate creation, queries, updates, status races, and an employee edit interleaved with an administrator status change; the E11000 auth case is simulated too. The suite does not verify real CRUD, live index enforcement, Mongoose/MongoDB driver behavior, or database concurrency. Real MongoDB integration remains a separate, explicitly authorized disposable-database task. See `docs/CODE0_USAGE.md` for the user-performed CodeZero Activities 1–3 and the Activity 3 findings and subsequent independent validation.
+
+### Request and security flow
+
+```mermaid
+flowchart LR
+  Browser["React client<br/>localhost:5173"] -->|"JSON + Bearer JWT"| Express["Express API<br/>localhost:5001/api"]
+  Express --> Middleware["Helmet, CORS, 100 KB JSON parser<br/>validation, authentication, authorization"]
+  Middleware --> Controllers["Route controllers<br/>allowlisted operations"]
+  Controllers --> Mongoose["Mongoose models"]
+  Mongoose --> MongoDB[(MongoDB)]
+  Middleware --> Errors["Centralized safe errors<br/>including HTTP 413"]
+  Errors --> Browser
+  MongoDB --> Controllers
+  Controllers --> Browser
+```
+
+For protected requests, the client sends its in-memory Bearer token. Authentication verifies the configured JWT algorithm, signature, issuer, audience, and expiration, then reloads the current user. Role and ticket-ownership middleware decides whether the controller can run. Controllers validate and allowlist fields before using Mongoose. The JSON parser limit is applied before routing; oversized request bodies return 413 without reaching controller/database operations.
 
 ## React frontend
 
@@ -109,4 +126,4 @@ The client uses the existing endpoints without modifying backend contracts: `/ap
 
 `VITE_API_BASE_URL` defaults to `http://localhost:5001/api`; `client/.env.example` documents this non-secret local setting. Vite listens on the local interface at port `5173`; open `http://localhost:5173` so the browser origin matches the backend's configured local CORS origin. The profile view is read-only because there is no profile-update API; admin assignees are entered by existing user ID because there is no user-list API. These are current API-surface limitations, not new backend changes. JWT authentication is memory-only in the client, so a page reload requires login again.
 
-Frontend tests are intentionally small Node tests of validation, route decision, role-navigation, and in-flight submission-lock helpers consumed by the React components. They do not render React components or mock HTTP requests. The backend's 39 tests use fake in-memory User/Ticket models and temporary loopback listeners; they are simulated API behavior, not live MongoDB integration. The user-performed CodeZero Activities 1–4 and their findings/screenshots are recorded in `docs/CODE0_USAGE.md`. The current frontend production build, manual evidence, and both test commands are recorded in `docs/DEVELOPMENT_LOG.md`; `docs/FRONTEND.md` has setup and manual-check instructions.
+The current verified automated suite has 40 backend tests and 14 frontend tests (54 total), with zero failures or skips. Backend tests use fake in-memory User/Ticket models and temporary loopback listeners; they are simulated API behavior, not live MongoDB integration. Frontend tests exercise helper functions and do not render React components or mock browser HTTP behavior. The production build and JavaScript syntax checks passed. CodeZero Activities 1–5 and the independent review/correction history are recorded in `docs/CODE0_USAGE.md` and `docs/DEVELOPMENT_LOG.md`. The Phase 6 Postman report remains a separate, partially evidenced manual run; it is not included in the 54 automated tests.

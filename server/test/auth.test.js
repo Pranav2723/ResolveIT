@@ -117,6 +117,42 @@ async function requestJson(baseUrl, path, { method = 'GET', body, token } = {}) 
   return { status: response.status, body: await response.json() };
 }
 
+test('oversized valid JSON requests return a safe 413 before registration logic runs', async () => {
+  const UserModel = createFakeUserModel();
+  let userModelCalls = 0;
+  const originalFindOne = UserModel.findOne.bind(UserModel);
+  const originalCreate = UserModel.create.bind(UserModel);
+  UserModel.findOne = async (...args) => {
+    userModelCalls += 1;
+    return originalFindOne(...args);
+  };
+  UserModel.create = async (...args) => {
+    userModelCalls += 1;
+    return originalCreate(...args);
+  };
+
+  const context = createTestApp({ UserModel });
+  const server = await startServer(context.app);
+  const secretSentinel = 'PRIVATE_REQUEST_SENTINEL_';
+  try {
+    const result = await requestJson(server.baseUrl, '/api/auth/register', {
+      method: 'POST',
+      body: {
+        name: `${secretSentinel}${'x'.repeat(110 * 1024)}`,
+        email: 'oversized@example.test',
+        password: testPassword,
+      },
+    });
+
+    assert.equal(result.status, 413);
+    assert.deepEqual(result.body, { error: { message: 'Request body is too large.' } });
+    assert.equal(JSON.stringify(result.body).includes(secretSentinel), false);
+    assert.equal(userModelCalls, 0);
+  } finally {
+    await server.close();
+  }
+});
+
 function signTestToken(userId, secret, expiresIn = '20m') {
   return jwt.sign({ sub: String(userId) }, secret, {
     algorithm: 'HS256',

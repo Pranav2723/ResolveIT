@@ -277,3 +277,47 @@ These developer-provided screenshots are application UI evidence, not CodeZero f
 The current automated suite and build results do not provide live MongoDB integration evidence. Backend tests use in-memory model doubles and loopback HTTP listeners; frontend tests exercise helper functions without a React DOM/browser or live API.
 
 This later evidence appendix supersedes the earlier Activity 4 checkpoint sentence above that asked for independent verification. The user reports the CodeZero review and independent Codex verification are complete. The final pre-commit commands and actual outcomes are recorded in `docs/DEVELOPMENT_LOG.md`; approval remains pending before any commit or Phase 6 work.
+
+## Activity 5 — Final application security and quality review
+
+**Date:** 22 December 2026 (recorded in the Phase 6.7 follow-up)
+**Phase:** Phase 6 — final regression and submission preparation
+**Review performed by:** The user with CodeZero; independent verification by Codex
+**Review mode:** CodeZero was reported as a review checkpoint; this document does not claim CodeZero edited files or ran commands
+**Reported CodeZero verdict:** PASS WITH RECOMMENDATIONS
+
+The original Activity 5 report, exact prompt, and Activity 5 screenshots were not supplied in this workspace for this documentation update. The verdict above is the developer-provided status. The itemized decisions below describe Codex's independent checks against the named implementation and automated tests; they are not represented as CodeZero findings or output.
+
+### Independent finding assessment
+
+| Review topic | Independent result | Classification / remaining boundary |
+| --- | --- | --- |
+| Cross-employee ticket read, edit, and comment authorization | Ticket endpoints apply owner-or-admin authorization. Backend tests cover ownership behavior; Phase 6.3 screenshot review showed 403 for all three corrected Postman denials. | No confirmed bypass. Manual before/after no-mutation evidence is partial. |
+| Expired JWT enforcement | Automated tests issue correctly signed tokens with expiration in the past and assert 401; signature, algorithm, issuer, and audience checks are also tested. | Automated behavior verified with a local test secret/model doubles. Genuine expired-token Postman screenshot remains missing. |
+| Oversized ticket search | Automated ticket API test sends 101 characters and asserts 400. | Automated helper/API behavior verified; the Postman screenshot does not expose the exact resolved length. |
+| `Retry-After` rate-limit header | The limiter config uses express-rate-limit `standardHeaders: 'draft-8'` and disables legacy headers. | Implementation is configured to emit standard rate-limit headers; no supplied live screenshot verifies the `Retry-After` header. Evidence gap remains. |
+| Process-local rate limiting | IP limiters and per-email failed-login state are process-local. | Known deployment limitation, not a bypass in the single-process development setup. |
+| JWT revocation | No early token revocation endpoint or version store exists. | Known session-management limitation. |
+| User deletion | No user deletion API exists. | Known product/API limitation; not a claimed feature. |
+| Frontend authentication storage | JWT and user are held in React memory only. | Deliberate design with refresh-to-login tradeoff; an active page remains exposed to successful script injection. |
+| Submission lock on a never-settling request | The synchronous ticket-form lock releases when the operation settles; there is no timeout/cancellation layer. | Known availability/UX limitation, not evidence that settled failures keep the lock. |
+| Ticket lifecycle concurrency | Status and employee-edit writes include conditional filters; automated fake-model tests simulate stale/concurrent writes. | Application-level conditional design and simulations verified. Real MongoDB atomicity/concurrency remains untested. |
+| Accessibility | Source contains labels and error associations; developer reports manual accessibility/responsiveness checks. | No automated accessibility audit or independent screen-reader assessment is claimed. |
+| Live MongoDB integration | Backend automated tests use in-memory model doubles. | Known verification gap; no live CRUD/index/concurrency claim. |
+| Browser and React component tests | Frontend suite covers helper functions and does not render React. | Known test-coverage limitation, not a confirmed UI defect. |
+| Sensitive screenshot exposure | Phase 6 screenshots include JWTs and identifying account/record data as itemized in the API report. | Submission evidence blocker until redacted or excluded and reviewed. |
+| Repository submission readiness | Remaining screenshot, Postman, and repository-wide sensitive-information checks are pending. | Do not certify safe-to-push or submission-ready yet. |
+
+### Contradiction and test-count reconciliation
+
+The claim that employees may comment on other employees' tickets conflicts with the implemented contract. Comment creation uses owner-or-admin authorization, and the corrected Phase 6.3 screenshots show 403 for cross-employee read, edit, and comment requests. No comment authorization bypass was confirmed. The original screenshot set had earlier 401 results caused by failed/missing authentication; those were not accepted as ownership-test passes.
+
+The frontend test-count discrepancy was resolved by enumerating test definitions: `access-policy.test.js` has 4, `validation.test.js` has 6, `navigation.test.js` has 2, and `submission-lock.test.js` has 2, for **14 frontend tests**. The latest root test result is **54 total** (40 backend and 14 frontend), with zero failures/skips. The backend count is the 16 authentication and 24 ticket test definitions in `server/test/`.
+
+### HTTP 413 finding and Codex correction
+
+Codex, not CodeZero, identified that Express configured a 100 KB JSON limit while the centralized error handler treated the parser's `entity.too.large` error as HTTP 500. The targeted Phase 6.7.2 regression reproduced HTTP 500 before correction. The minimal implementation maps that specific parser error type to 413 with `{ "error": { "message": "Request body is too large." } }`; it does not trust arbitrary error status properties. The 100 KB limit remains unchanged. The test submits valid oversized JSON through `createApp`, confirms no body echo and zero fake User-model calls, and passes as part of the 40-test backend suite. Other existing centralized status behavior was preserved. This correction was made by Codex under the user's targeted approval, not by CodeZero.
+
+### Verification and limits
+
+At the Phase 6.7.2 checkpoint, the actual results were: root `npm test` **54 passed, 0 failed, 0 skipped**; `npm --prefix client test` **14 passed, 0 failed, 0 skipped**; Vite production build passed; JavaScript syntax checks and `git diff --check` passed. These are local automated results. The backend uses model doubles and temporary loopback HTTP listeners; no live MongoDB request was made. The API test and screenshot evidence gaps listed in `docs/API_TEST_REPORT.md` remain unresolved, and the Activity 5 review result does not certify production or repository submission readiness.

@@ -1,0 +1,2475 @@
+{
+  "info": {
+    "name": "ResolveIT Phase 6.1 API Test Preparation",
+    "description": "Prepared, not executed. Do not send requests before developer approval and confirmation of an authorized disposable local target. Run first Health Check to reset ticket cleanup allowlist. See docs/MANUAL_TESTING_GUIDE.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "phase6_session_active",
+      "value": "false",
+      "type": "string"
+    },
+    {
+      "key": "phase6_created_ticket_ids",
+      "value": "[]",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Health Check",
+      "description": "First request for each disposable test session; no application data mutation.",
+      "item": [
+        {
+          "name": "[TC-HEALTH-001] Health check (run first; begin ticket tracking session)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}{{api_prefix}}/health",
+            "description": "Test case: TC-HEALTH-001\nPreconditions: Only expected after developer has approved and configured an isolated DB. Pre-request resets collection-local ticket tracking only.\nExpected HTTP status: 200\nAuthentication: None\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('phase6_session_active','true');",
+                  "pm.collectionVariables.set('phase6_created_ticket_ids','[]');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const b=pm.response.json(); pm.test('database is connected for isolated run', function () { pm.expect(b.status).to.eql('ok'); pm.expect(b.database).to.eql('connected'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Authentication",
+      "description": "Registration creates disposable users; login captures local tokens. Public registration cannot set role. There is no backend logout endpoint.",
+      "item": [
+        {
+          "name": "[TC-AUTH-001] Register primary disposable employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/register",
+            "description": "Test case: TC-AUTH-001\nPreconditions: Unique email, disposable database; creates user with no API cleanup endpoint.\nExpected HTTP status: 201\nAuthentication: None\nMutates data: Registration creates a user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ResolveIT Phase 6 Employee\",\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{employee_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const b=pm.response.json(); pm.test('registered user is employee and token exists',()=>{pm.expect(b.user.role).eql('employee');pm.expect(b.tokenType).eql('Bearer');pm.expect(b.token).a('string').and.not.empty;pm.expect(b.user).not.have.property('passwordHash');}); pm.environment.set('employee_id',b.user.id);pm.environment.set('employee_token',b.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-001] Register second disposable employee",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/register",
+            "description": "Test case: TC-AUTH-001\nPreconditions: Second unique disposable email; creates user.\nExpected HTTP status: 201\nAuthentication: None\nMutates data: Registration creates a user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ResolveIT Phase 6 Second Employee\",\n  \"email\": \"{{second_employee_email}}\",\n  \"password\": \"{{second_employee_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const b=pm.response.json();pm.test('second registration is employee',()=>{pm.expect(b.user.role).eql('employee');pm.expect(b.token).a('string').and.not.empty;});pm.environment.set('second_employee_id',b.user.id);pm.environment.set('second_employee_token',b.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-002] Duplicate employee registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/register",
+            "description": "Test case: TC-AUTH-002\nPreconditions: Run after primary employee registration; expected no data change.\nExpected HTTP status: 409\nAuthentication: None\nMutates data: No user is created when the duplicate is rejected.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"ResolveIT Phase 6 Employee\",\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{employee_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-007] Login employee and capture token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-007\nPreconditions: Requires employee account; captures employee_id and employee_token.\nExpected HTTP status: 200\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"{{employee_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const b=pm.response.json();pm.test('employee login response',()=>{pm.expect(b.user.role).eql('employee');pm.expect(b.tokenType).eql('Bearer');pm.expect(b.token).a('string').and.not.empty;pm.expect(b.user).not.have.property('passwordHash');});pm.environment.set('employee_id',b.user.id);pm.environment.set('employee_token',b.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-008] Login separately provisioned administrator",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-008\nPreconditions: Use authorized disposable admin account; no public admin registration. Captures admin ID/token.\nExpected HTTP status: 200\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const b=pm.response.json();pm.test('admin login response',()=>{pm.expect(b.user.role).eql('admin');pm.expect(b.tokenType).eql('Bearer');pm.expect(b.token).a('string').and.not.empty;pm.expect(b.user).not.have.property('passwordHash');});pm.environment.set('admin_id',b.user.id);pm.environment.set('admin_token',b.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-009] Incorrect password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-009\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"Phase6 incorrect password example only\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-010] Unregistered email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-010\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"phase6-no-account@example.invalid\",\n  \"password\": \"Phase6 unknown account password example\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-018] Read current employee",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/me",
+            "description": "Test case: TC-AUTH-018\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: employee_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const b=pm.response.json();pm.test('me returns public user',()=>{pm.expect(b.user.id).eql(pm.environment.get('employee_id'));pm.expect(b.user.role).eql('employee');pm.expect(b.user).not.have.property('passwordHash');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-011] Current user without token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}{{api_prefix}}/auth/me",
+            "description": "Test case: TC-AUTH-011\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-012] Current user with malformed token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{invalid_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/me",
+            "description": "Test case: TC-AUTH-012\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 401\nAuthentication: invalid_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-013] Current user with expired token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{expired_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/me",
+            "description": "Test case: TC-AUTH-013\nPreconditions: Requires expired test-only JWT; skipped while variable is blank.\nExpected HTTP status: 401\nAuthentication: expired_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.environment.get('expired_token')){if(pm.execution&&pm.execution.skipRequest)pm.execution.skipRequest();else throw new Error('Set a test-only expired JWT; skipped.');}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Employee Ticket Operations",
+      "description": "Ticket writes target disposable records created here; list/read/search are read-only. Creation requires fresh tracking session.",
+      "item": [
+        {
+          "name": "[TC-TKT-001 / TC-TKT-002 / TC-TKT-003] Create primary disposable ticket; capture ticket_id",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets",
+            "description": "Test case: TC-TKT-001 / TC-TKT-002 / TC-TKT-003\nPreconditions: Run after first health request. Creates a disposable ticket and records ID for guarded cleanup.\nExpected HTTP status: 201\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Phase 6 disposable ticket - primary\",\n  \"description\": \"Disposable issue created by the Phase 6 Postman workflow.\",\n  \"category\": \"Software\",\n  \"priority\": \"Medium\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.collectionVariables.get('phase6_session_active')!=='true')throw new Error('Run first Health Check request before creating disposable tickets.');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const b=pm.response.json();pm.test('ticket defaults and public id',()=>{pm.expect(b.ticket.status).eql('Open');pm.expect(b.ticket.ticketId).match(/^RIT-[0-9A-F-]+$/);pm.expect(b.ticket.createdBy).eql(pm.environment.get('employee_id'));pm.expect(b.ticket.assignedTo).eql(null);});const id=b.ticket.id;pm.environment.set('ticket_id',id);let ids=JSON.parse(pm.collectionVariables.get('phase6_created_ticket_ids')||'[]');if(!ids.includes(id))ids.push(id);pm.collectionVariables.set('phase6_created_ticket_ids',JSON.stringify(ids));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-001] Create second disposable ticket for ownership/concurrency",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets",
+            "description": "Test case: TC-TKT-001\nPreconditions: Requires session reset and employee login. Creates/tracks disposable ticket.\nExpected HTTP status: 201\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Phase 6 disposable ticket - second\",\n  \"description\": \"Second disposable issue reserved for negative and concurrency scenarios.\",\n  \"category\": \"Hardware\",\n  \"priority\": \"Low\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.collectionVariables.get('phase6_session_active')!=='true')throw new Error('Run first Health Check request before creating disposable tickets.');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const b=pm.response.json();pm.test('second ticket is Open',()=>{pm.expect(b.ticket.status).eql('Open');});const id=b.ticket.id;pm.environment.set('second_ticket_id',id);let ids=JSON.parse(pm.collectionVariables.get('phase6_created_ticket_ids')||'[]');if(!ids.includes(id))ids.push(id);pm.collectionVariables.set('phase6_created_ticket_ids',JSON.stringify(ids));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-013] List own employee tickets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets?page=1&limit=20&sortBy=createdAt&sortOrder=desc",
+            "description": "Test case: TC-TKT-013\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: employee_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('tickets and pagination shape',()=>{const b=pm.response.json();pm.expect(b.tickets).an('array');pm.expect(b.pagination.page).eql(1);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-011] Read own primary ticket",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}",
+            "description": "Test case: TC-TKT-011\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: employee_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-014] Edit own Open ticket",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}",
+            "description": "Test case: TC-TKT-014\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Phase 6 disposable ticket - edited\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-023] Comment on own ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/comments",
+            "description": "Test case: TC-TKT-023\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 201\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Phase 6 disposable test comment.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-018] Search own tickets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets?search=Phase%206%20disposable&page=1&limit=20",
+            "description": "Test case: TC-TKT-018\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: employee_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-019] Filter own tickets by status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets?status=Open&page=1&limit=20",
+            "description": "Test case: TC-TKT-019\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: employee_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('all tickets match status',()=>pm.response.json().tickets.forEach(t=>pm.expect(t.status).eql('Open')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-020 / TC-TKT-021] Filter admin list by category and priority",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets?category=Software&priority=Medium&page=1&limit=20",
+            "description": "Test case: TC-TKT-020 / TC-TKT-021\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-022] Maximum bounded pagination",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets?page=1000&limit=100",
+            "description": "Test case: TC-TKT-022\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Administrator Ticket Operations",
+      "description": "Requires separately provisioned admin token. Mutations target current-session disposable tickets only.",
+      "item": [
+        {
+          "name": "[TC-TKT-013] List global admin queue",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets?page=1&limit=20",
+            "description": "Test case: TC-TKT-013\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-011] Read employee-created ticket as admin",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}",
+            "description": "Test case: TC-TKT-011\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-017] Edit disposable ticket as admin",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}",
+            "description": "Test case: TC-TKT-017\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": \"High\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-025] Add admin comment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/comments",
+            "description": "Test case: TC-TKT-025\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 201\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Administrator review comment for disposable ticket.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-026] Assign to second employee",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/assignment",
+            "description": "Test case: TC-TKT-026\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignedTo\": \"{{second_employee_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-027] Clear assignment",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/assignment",
+            "description": "Test case: TC-TKT-027\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignedTo\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-028] Reject absent assignee",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/assignment",
+            "description": "Test case: TC-TKT-028\nPreconditions: Configure a valid-format ObjectId confirmed absent in disposable DB; request skips if blank.\nExpected HTTP status: 404\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignedTo\": \"{{nonexistent_assignee_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.environment.get('nonexistent_assignee_id')){if(pm.execution&&pm.execution.skipRequest)pm.execution.skipRequest();else throw new Error('Set absent valid ID in disposable DB; skipped.');}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Ticket Lifecycle",
+      "description": "Approved lifecycle is Open → In Progress → Resolved → Closed; Resolved → In Progress is allowed and Closed is terminal. The final pair demonstrates sequential stale-state rejection, not simultaneous concurrency.",
+      "item": [
+        {
+          "name": "[TC-LIFE-001] Open to In Progress",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/status",
+            "description": "Test case: TC-LIFE-001\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"In Progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('response contains expected status',()=>pm.expect(pm.response.json().ticket.status).eql(\"In Progress\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-002] In Progress to Resolved",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/status",
+            "description": "Test case: TC-LIFE-002\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Resolved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('response contains expected status',()=>pm.expect(pm.response.json().ticket.status).eql(\"Resolved\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-004] Resolved back to In Progress",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/status",
+            "description": "Test case: TC-LIFE-004\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"In Progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('response contains expected status',()=>pm.expect(pm.response.json().ticket.status).eql(\"In Progress\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-002] In Progress to Resolved again",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/status",
+            "description": "Test case: TC-LIFE-002\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Resolved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('response contains expected status',()=>pm.expect(pm.response.json().ticket.status).eql(\"Resolved\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-003] Resolved to Closed",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/status",
+            "description": "Test case: TC-LIFE-003\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Closed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('response contains expected status',()=>pm.expect(pm.response.json().ticket.status).eql(\"Closed\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-005] Repeat current Closed status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/status",
+            "description": "Test case: TC-LIFE-005\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Closed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('idempotent no-op',()=>{const b=pm.response.json();pm.expect(b.statusChanged).eql(false);pm.expect(b.ticket.status).eql('Closed');});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-006] Reject Open to Closed",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}/status",
+            "description": "Test case: TC-LIFE-006\nPreconditions: Second ticket must still be Open; expected no mutation.\nExpected HTTP status: 409\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Closed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-008] Employee status update denied",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}/status",
+            "description": "Test case: TC-LIFE-008\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 403\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"In Progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-009] Invalid status enum rejected",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}/status",
+            "description": "Test case: TC-LIFE-009\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 400\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Waiting for Parts\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-010] Prepare concurrency ticket Open to In Progress",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}/status",
+            "description": "Test case: TC-LIFE-010\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"In Progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('response contains expected status',()=>pm.expect(pm.response.json().ticket.status).eql(\"In Progress\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-010] Prepare concurrency ticket In Progress to Resolved",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}/status",
+            "description": "Test case: TC-LIFE-010\nPreconditions: Mutates status of the selected disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Resolved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('response contains expected status',()=>pm.expect(pm.response.json().ticket.status).eql(\"Resolved\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-010] Sequential stale contender A to Closed",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}/status",
+            "description": "Test case: TC-LIFE-010\nPreconditions: Second ticket is Resolved. Send this request first; it closes the disposable ticket.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes; the second disposable ticket becomes Closed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Closed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('ticket remains Closed after the prior sequential write',()=>pm.expect(pm.response.json().ticket.status).eql('Closed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-LIFE-010] Sequential stale contender B to In Progress",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}/status",
+            "description": "Test case: TC-LIFE-010\nPreconditions: Run after the sequential contender A request has changed the second ticket to Closed. This is a stale/invalid transition attempt.\nExpected HTTP status: 409\nAuthentication: admin_token\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"In Progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "pm.test('ticket remains Closed after the prior sequential write',()=>pm.expect(pm.response.json().ticket.status).eql('Closed'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Input Validation",
+      "description": "Negative requests are expected to fail validation before mutation. All data is synthetic/disposable.",
+      "item": [
+        {
+          "name": "[TC-AUTH-003] Invalid registration email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/register",
+            "description": "Test case: TC-AUTH-003\nPreconditions: Validation failure; no user creation.\nExpected HTTP status: 400\nAuthentication: None\nMutates data: Registration creates a user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Phase 6 invalid email\",\n  \"email\": \"not-an-email\",\n  \"password\": \"Disposable Password 123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-004] Short registration password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/register",
+            "description": "Test case: TC-AUTH-004\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 400\nAuthentication: None\nMutates data: Registration creates a user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Phase 6 short password\",\n  \"email\": \"phase6-short@example.invalid\",\n  \"password\": \"short\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-005] Missing required password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/register",
+            "description": "Test case: TC-AUTH-005\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 400\nAuthentication: None\nMutates data: Registration creates a user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Phase 6 missing password\",\n  \"email\": \"phase6-missing@example.invalid\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-006] Public admin role rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/register",
+            "description": "Test case: TC-AUTH-006\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 400\nAuthentication: None\nMutates data: Registration creates a user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Phase 6 role probe\",\n  \"email\": \"phase6-role@example.invalid\",\n  \"password\": \"Disposable Password 123\",\n  \"role\": \"admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-004 / TC-TKT-008 / TC-TKT-009] Invalid ticket fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets",
+            "description": "Test case: TC-TKT-004 / TC-TKT-008 / TC-TKT-009\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 400\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"x\",\n  \"description\": \"short\",\n  \"category\": \"Unknown\",\n  \"priority\": \"Urgent\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-010] Ticket mass assignment rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets",
+            "description": "Test case: TC-TKT-010\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 400\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Phase 6 probe\",\n  \"description\": \"Disposable negative payload description.\",\n  \"category\": \"Other\",\n  \"status\": \"Resolved\",\n  \"createdBy\": \"507f1f77bcf86cd799439011\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-029] Invalid ticket ObjectId",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/not-an-object-id",
+            "description": "Test case: TC-TKT-029\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 400\nAuthentication: employee_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-030] Nonexistent ticket is 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{nonexistent_ticket_id}}",
+            "description": "Test case: TC-TKT-030\nPreconditions: Set a valid 24-hex ID absent from disposable store; skipped while blank.\nExpected HTTP status: 404\nAuthentication: employee_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(!pm.environment.get('nonexistent_ticket_id')){if(pm.execution&&pm.execution.skipRequest)pm.execution.skipRequest();else throw new Error('Set valid-format absent ID in disposable DB; skipped.');}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-022 / TC-SEC-007] Reject over-limit pagination and NoSQL operator",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets?page=1001&limit=101&%24where=1",
+            "description": "Test case: TC-TKT-022 / TC-SEC-007\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 400\nAuthentication: admin_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-SEC-007] Reject oversized search",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets?search={{oversized_search}}",
+            "description": "Test case: TC-SEC-007\nPreconditions: Set oversized_search to 101 characters in local environment.\nExpected HTTP status: 400\nAuthentication: admin_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-023] Reject whitespace-only comment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/comments",
+            "description": "Test case: TC-TKT-023\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 400\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 - Authorization and Security",
+      "description": "Negative requests must not mutate records. Postman CORS preflight only observes headers; a browser is needed to verify browser enforcement.",
+      "item": [
+        {
+          "name": "[TC-SEC-001] Ticket list without token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}{{api_prefix}}/tickets",
+            "description": "Test case: TC-SEC-001\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-SEC-002] Ticket detail with malformed token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{invalid_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}",
+            "description": "Test case: TC-SEC-002\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 401\nAuthentication: invalid_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-SEC-004] Second employee cannot read primary ticket",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{second_employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}",
+            "description": "Test case: TC-SEC-004\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 403\nAuthentication: second_employee_token\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-SEC-004] Second employee cannot edit primary ticket",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{second_employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}",
+            "description": "Test case: TC-SEC-004\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 403\nAuthentication: second_employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Unauthorized edit probe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-SEC-004] Second employee cannot comment on primary ticket",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{second_employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/comments",
+            "description": "Test case: TC-SEC-004\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 403\nAuthentication: second_employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Unauthorized comment probe.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-SEC-003] Employee cannot assign ticket",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}/assignment",
+            "description": "Test case: TC-SEC-003\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 403\nAuthentication: employee_token\nMutates data: Yes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignedTo\": \"{{second_employee_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-SEC-003] Employee cannot delete ticket",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{employee_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}",
+            "description": "Test case: TC-SEC-003\nPreconditions: Approved disposable local target only.\nExpected HTTP status: 403\nAuthentication: employee_token\nMutates data: Yes."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-SEC-010] CORS preflight from unapproved origin",
+          "request": {
+            "method": "OPTIONS",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "http://phase6-unapproved.invalid"
+              },
+              {
+                "key": "Access-Control-Request-Method",
+                "value": "POST"
+              },
+              {
+                "key": "Access-Control-Request-Headers",
+                "value": "content-type"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-SEC-010\nPreconditions: Header observation only; Postman does not enforce browser CORS.\nExpected HTTP status: 204\nAuthentication: None\nMutates data: No."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });",
+                  "pm.test('preflight has no response body', function () { pm.expect(pm.response.text()).to.eql(''); });",
+                  "pm.test('unapproved origin receives no allow-origin grant',()=>pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.be.oneOf([undefined,null]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 - Rate Limiting",
+      "description": "Run last among auth requests. Restart isolated backend immediately before this folder. Attempts 1–5 expect generic 401; attempt 6 expects 429.",
+      "item": [
+        {
+          "name": "[TC-AUTH-014 / TC-SEC-011] Login limiter attempt 1 of 6",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-014 / TC-SEC-011\nPreconditions: Run after restarting isolated backend so process-local rate counters are fresh; same local client IP.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"Phase6 incorrect password example only\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-014 / TC-SEC-011] Login limiter attempt 2 of 6",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-014 / TC-SEC-011\nPreconditions: Run after restarting isolated backend so process-local rate counters are fresh; same local client IP.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"Phase6 incorrect password example only\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-014 / TC-SEC-011] Login limiter attempt 3 of 6",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-014 / TC-SEC-011\nPreconditions: Run after restarting isolated backend so process-local rate counters are fresh; same local client IP.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"Phase6 incorrect password example only\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-014 / TC-SEC-011] Login limiter attempt 4 of 6",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-014 / TC-SEC-011\nPreconditions: Run after restarting isolated backend so process-local rate counters are fresh; same local client IP.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"Phase6 incorrect password example only\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-014 / TC-SEC-011] Login limiter attempt 5 of 6",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-014 / TC-SEC-011\nPreconditions: Run after restarting isolated backend so process-local rate counters are fresh; same local client IP.\nExpected HTTP status: 401\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"Phase6 incorrect password example only\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-AUTH-014 / TC-SEC-011] Login limiter attempt 6 of 6",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/auth/login",
+            "description": "Test case: TC-AUTH-014 / TC-SEC-011\nPreconditions: Run after restarting isolated backend so process-local rate counters are fresh; same local client IP.\nExpected HTTP status: 429\nAuthentication: None\nMutates data: No.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{employee_email}}\",\n  \"password\": \"Phase6 incorrect password example only\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 429', function () { pm.response.to.have.status(429); });",
+                  "pm.test('safe error shape', function () { const b=pm.response.json(); pm.expect(b.error).to.be.an('object'); pm.expect(b.error.message).to.be.a('string'); pm.expect(JSON.stringify(b)).not.to.match(/stack|MongoServerError|mongodb\\+srv/i); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09 - Test Data Cleanup",
+      "description": "DELETE pre-request requires current-session collection allowlist membership plus admin token. The first health request clears allowlist; successful create requests add IDs. No user cleanup request exists.",
+      "item": [
+        {
+          "name": "[TC-TKT-031] Delete primary ticket created in current session",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{ticket_id}}",
+            "description": "Test case: TC-TKT-031\nPreconditions: Destructive only for currently tracked disposable ticket; skipped if ID/token missing or ID was not created by this collection session.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id=pm.environment.get('ticket_id');const admin=pm.environment.get('admin_token');const ids=JSON.parse(pm.collectionVariables.get('phase6_created_ticket_ids')||'[]');if(!id||!admin||!ids.includes(id)){console.warn('Cleanup skipped: ticket ID is not in the current collection session allowlist or admin token is empty.');if(pm.execution&&pm.execution.skipRequest)pm.execution.skipRequest();else throw new Error('Cleanup skipped; only current-session created tickets may be deleted.');}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const id=pm.environment.get('ticket_id');pm.test('ticket deleted',()=>pm.expect(pm.response.json().message).eql('Ticket deleted.'));let ids=JSON.parse(pm.collectionVariables.get('phase6_created_ticket_ids')||'[]');ids=ids.filter(x=>x!==id);pm.collectionVariables.set('phase6_created_ticket_ids',JSON.stringify(ids));pm.environment.set('ticket_id','');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "[TC-TKT-031] Delete second ticket created in current session",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": "{{base_url}}{{api_prefix}}/tickets/{{second_ticket_id}}",
+            "description": "Test case: TC-TKT-031\nPreconditions: Destructive only for currently tracked disposable ticket; skipped if ID/token missing or ID was not created by this collection session.\nExpected HTTP status: 200\nAuthentication: admin_token\nMutates data: Yes."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const id=pm.environment.get('second_ticket_id');const admin=pm.environment.get('admin_token');const ids=JSON.parse(pm.collectionVariables.get('phase6_created_ticket_ids')||'[]');if(!id||!admin||!ids.includes(id)){console.warn('Cleanup skipped: ticket ID is not in the current collection session allowlist or admin token is empty.');if(pm.execution&&pm.execution.skipRequest)pm.execution.skipRequest();else throw new Error('Cleanup skipped; only current-session created tickets may be deleted.');}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('JSON response object', function () { pm.expect(pm.response.json()).to.be.an('object'); });",
+                  "const id=pm.environment.get('second_ticket_id');pm.test('ticket deleted',()=>pm.expect(pm.response.json().message).eql('Ticket deleted.'));let ids=JSON.parse(pm.collectionVariables.get('phase6_created_ticket_ids')||'[]');ids=ids.filter(x=>x!==id);pm.collectionVariables.set('phase6_created_ticket_ids',JSON.stringify(ids));pm.environment.set('second_ticket_id','');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
