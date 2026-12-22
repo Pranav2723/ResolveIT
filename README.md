@@ -135,7 +135,7 @@ There is no admin seed script. The controlled development-only procedure and rat
 
 ## Application Screenshots
 
-This static capture shows the ResolveIT sign-in page. The reviewed image contains no credentials, tokens, personal information, connection strings, or internal ticket identifiers. Additional development screenshots remain local and are not included in this submission.
+The reviewed `docs/demo/login.png` capture shows the ResolveIT sign-in page and contains no credentials, tokens, personal information, connection strings, or internal ticket identifiers. Other local captures were reviewed but are excluded from the public submission because they show a personal display name, sample ticket content, or ticket identifiers. This is a static UI screenshot, not a recording or proof of a live workflow.
 
 ![ResolveIT sign-in page](docs/demo/login.png)
 
