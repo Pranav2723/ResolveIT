@@ -1,6 +1,30 @@
-# ResolveIT
+<h1 align="center">ResolveIT</h1>
 
-A MERN helpdesk ticket management system for employees and IT administrators. ResolveIT gives employees a place to report and follow IT issues, while administrators manage the shared queue, assignments, and ticket status lifecycle.
+<p align="center">
+  <strong>IT Helpdesk Ticket Management System</strong><br>
+  An employee and administrator portal for reporting, tracking, and resolving workplace IT issues.
+</p>
+
+<p align="center">
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-UI-61DAFB?logo=react&logoColor=20232A" alt="React"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 20 or newer"></a>
+  <a href="https://expressjs.com/"><img src="https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white" alt="Express 5"></a>
+  <a href="https://mongoosejs.com/"><img src="https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white" alt="MongoDB and Mongoose"></a>
+  <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4"></a>
+</p>
+
+<p align="center">
+  <strong>Quick navigation</strong><br>
+  <a href="#project-overview">Overview</a> ·
+  <a href="#core-features">Features</a> ·
+  <a href="#system-architecture">Architecture</a> ·
+  <a href="#installation">Setup</a> ·
+  <a href="#application-screenshots">Screenshots</a> ·
+  <a href="#api-endpoint-overview">API</a> ·
+  <a href="#automated-tests">Tests</a> ·
+  <a href="#ai-development-experience-with-code0">Code0</a> ·
+  <a href="#documentation-index">Docs</a>
+</p>
 
 ## Project overview
 
@@ -14,20 +38,14 @@ ResolveIT provides authenticated, role-scoped ticket workflows through a React c
 
 ### Core features
 
-- Employee registration and login with bcrypt password hashing and expiring JWTs.
-- Role-aware employee and administrator dashboards.
-- Ticket creation, owned-ticket editing while Open, comments, search, filters, and bounded pagination.
-- Administrator assignment, status management, and ticket deletion.
-- Server-side validation, ownership checks, role authorization, rate limiting, centralized safe errors, and a health endpoint.
-- Responsive layouts and accessible form labels, inline validation messages, and status feedback.
-
-### Employee functionality
-
-Employees register through public signup, which always assigns the employee role. They can view their own tickets, create tickets, edit their own tickets while Open, add comments, and search/filter/page through their scoped list. Ticket status is controlled by administrators.
-
-### Administrator functionality
-
-Administrators can view the global queue, edit ticket fields, assign or clear assignees, add comments, transition status according to the approved lifecycle, and delete tickets. The lifecycle is `Open → In Progress → Resolved → Closed`, with `Resolved → In Progress` allowed; `Closed` is terminal. Only the backend authorizes these actions.
+| Area | Functionality |
+| --- | --- |
+| **Authentication** | Employee registration and login with bcrypt password hashing and expiring JWTs. Public registration always assigns the employee role. |
+| **Employee workspace** | Role-aware dashboard; create tickets; view, comment on, and edit owned tickets while Open; search, filter, and paginate the employee's scoped ticket list. |
+| **Administrator workspace** | Global ticket queue; ticket editing; assignment and reassignment; status management; comments; and ticket deletion. |
+| **Ticket lifecycle** | `Open → In Progress → Resolved → Closed`; `Resolved → In Progress` is allowed if an issue persists. `Closed` is terminal. Only administrators may change status, enforced by the backend. |
+| **Security and validation** | Server-side input validation, ownership checks, role authorization, rate limiting, centralized safe errors, and a health endpoint. |
+| **Experience and accessibility** | Responsive layouts, accessible form labels, inline validation messages, and status feedback. |
 
 ## Technology stack
 
@@ -42,7 +60,27 @@ Administrators can view the global queue, edit ticket fields, assign or clear as
 
 ## System architecture
 
-The browser sends JSON requests to the Express API at `http://localhost:5001/api`. Protected requests include a Bearer JWT held in React memory. Express validates the request, authenticates the user, applies role and ownership rules, then calls a controller and Mongoose. The frontend is available at `http://localhost:5173`, which matches the configured local CORS origin.
+The browser client is served at `http://localhost:5173` and sends JSON requests to the Express API at `http://localhost:5001/api`, matching the configured local CORS origin. Protected requests include a Bearer JWT held in React memory. Express validates and authenticates the request, applies role and ownership rules, then calls a controller and Mongoose.
+
+```mermaid
+flowchart LR
+  subgraph Browser[Browser — React client]
+    UI[Pages and components]
+    Auth[Auth context and route guards]
+    UI --> Auth
+  end
+
+  subgraph API[Express API — port 5001]
+    Routes[API routes]
+    Middleware[Validation, authentication, role and ownership checks]
+    Controllers[Controllers]
+    Models[Mongoose models]
+    Routes --> Middleware --> Controllers --> Models
+  end
+
+  Auth -- "JSON + Bearer JWT in memory" --> Routes
+  Models --> DB[(MongoDB)]
+```
 
 See [Architecture](docs/ARCHITECTURE.md) for request flow, model responsibilities, and security boundaries.
 
@@ -137,7 +175,9 @@ There is no admin seed script. The controlled development-only procedure and rat
 
 The reviewed `docs/demo/login.png` capture shows the ResolveIT sign-in page and contains no credentials, tokens, personal information, connection strings, or internal ticket identifiers. Other local captures were reviewed but are excluded from the public submission because they show a personal display name, sample ticket content, or ticket identifiers. This is a static UI screenshot, not a recording or proof of a live workflow.
 
-![ResolveIT sign-in page](docs/demo/login.png)
+<p align="center">
+  <img src="docs/demo/login.png" alt="ResolveIT sign-in page" width="960">
+</p>
 
 ## API endpoint overview
 
@@ -168,6 +208,12 @@ Registration rejects a caller-supplied role. Responses use public-field allowlis
 
 ## Automated tests
 
+| Test suite | Latest verified result | Test scope |
+| --- | ---: | --- |
+| Backend | **40 passed** | In-memory model doubles and temporary local HTTP listeners; no live MongoDB connection. |
+| Frontend | **14 passed** | Helper-level tests; no React component rendering or browser automation. |
+| **Combined** | **54 passed** | **0 failed, 0 skipped** in the latest verified regression run. |
+
 Run from the repository root:
 
 ```sh
@@ -178,7 +224,7 @@ find server/src server/test client/src -type f -name '*.js' -print0 | xargs -0 -
 git diff --check
 ```
 
-The latest verified regression run passed **40 backend tests and 14 frontend tests (54 total), with 0 failed and 0 skipped**. The production build and JavaScript syntax checks passed. The latest dependency audit was reported as showing zero known vulnerabilities; it was not rerun during this documentation checkpoint. The added oversized JSON regression verifies HTTP 413, the generic response shape, no body echo, and no registration model calls. Automated tests also cover correctly signed expired JWT rejection, oversized search validation, and backend authorization/ownership rules.
+The production build and JavaScript syntax checks passed in the latest recorded verification. The latest dependency audit was reported as showing zero known vulnerabilities; it was not rerun during this documentation checkpoint. The added oversized JSON regression verifies HTTP 413, the generic response shape, no body echo, and no registration model calls. Automated tests also cover correctly signed expired JWT rejection, oversized search validation, and backend authorization/ownership rules. These are previously verified results; tests were not rerun for this README-only styling update.
 
 Backend tests use in-memory model doubles and temporary local HTTP listeners, not live MongoDB. Frontend tests exercise helper functions and do not render React components or use a browser. See [API test report](docs/API_TEST_REPORT.md), [test plan](docs/TEST_PLAN.md), and [detailed test cases](docs/TEST_CASES.md).
 
@@ -188,7 +234,7 @@ The collection and blank environment template are under `docs/postman/`. Import 
 
 The developer reported 69/69 requests passed in the original run, but screenshot review found discrepancies and missing evidence. Corrective screenshots verify several responses, while a genuine expired-token screenshot, `Retry-After` header evidence, current-session cleanup proof, some partial evidence, and screenshot redaction remain pending. The corrected 69/69 run is **not independently verified**. See [API test report](docs/API_TEST_REPORT.md) and [corrective testing guide](docs/CORRECTIVE_TESTING_GUIDE.md).
 
-## AI development experience — Code0
+## AI development experience with Code0
 
 I used the Code0 VS Code extension for user-led review checkpoints. I treated its recommendations as review input and checked decisions against the code and tests. Code0 did not edit the application or run the automated tests in Activities 1–4. Follow-up changes and test results are attributed separately in the [Code0 activity record](docs/CODE0_USAGE.md). The Phase 6.7.2 HTTP 413 defect and correction were identified and implemented by Codex, not Code0.
 
@@ -223,20 +269,13 @@ Potential follow-up work includes a shared rate-limit store, an explicit token r
 
 ## Documentation index
 
-- [Project plan](docs/PROJECT_PLAN.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Authentication API and development admin provisioning](docs/AUTHENTICATION.md)
-- [Ticket API](docs/TICKET_API.md)
-- [Frontend architecture](docs/FRONTEND.md)
-- [Development log](docs/DEVELOPMENT_LOG.md)
-- [CodeZero review record](docs/CODE0_USAGE.md)
-- [Detailed CodeZero Activity 3 review](docs/reviews/CODE0_ACTIVITY_03_REVIEW.md)
-- [Test plan](docs/TEST_PLAN.md)
-- [Detailed test case catalog](docs/TEST_CASES.md)
-- [Manual testing guide](docs/MANUAL_TESTING_GUIDE.md)
-- [API testing report](docs/API_TEST_REPORT.md)
-- [Corrective testing guide](docs/CORRECTIVE_TESTING_GUIDE.md)
-- [Postman collection and blank environment](docs/postman/ResolveIT.postman_collection.json), [environment template](docs/postman/ResolveIT.postman_environment.json)
+| Group | Documents |
+| --- | --- |
+| **Project** | [Project plan](docs/PROJECT_PLAN.md) · [Development log](docs/DEVELOPMENT_LOG.md) |
+| **Architecture and API** | [Architecture](docs/ARCHITECTURE.md) · [Authentication API and development admin provisioning](docs/AUTHENTICATION.md) · [Ticket API](docs/TICKET_API.md) · [Frontend architecture](docs/FRONTEND.md) |
+| **Code0 reviews** | [CodeZero review record](docs/CODE0_USAGE.md) · [Detailed CodeZero Activity 3 review](docs/reviews/CODE0_ACTIVITY_03_REVIEW.md) |
+| **Testing** | [Test plan](docs/TEST_PLAN.md) · [Detailed test case catalog](docs/TEST_CASES.md) · [Manual testing guide](docs/MANUAL_TESTING_GUIDE.md) · [API testing report](docs/API_TEST_REPORT.md) · [Corrective testing guide](docs/CORRECTIVE_TESTING_GUIDE.md) |
+| **Postman** | [Collection](docs/postman/ResolveIT.postman_collection.json) · [Blank environment template](docs/postman/ResolveIT.postman_environment.json) |
 
 ## Developer information
 
