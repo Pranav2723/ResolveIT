@@ -133,6 +133,12 @@ Open [http://localhost:5173](http://localhost:5173). Keep the hostname as `local
 
 There is no admin seed script. The controlled development-only procedure and rationale are in [Authentication](docs/AUTHENTICATION.md).
 
+## Application Screenshots
+
+This static capture shows the ResolveIT sign-in page. The reviewed image contains no credentials, tokens, personal information, connection strings, or internal ticket identifiers. Additional development screenshots remain local and are not included in this submission.
+
+![ResolveIT sign-in page](docs/demo/login.png)
+
 ## API endpoint overview
 
 All ticket routes and `/api/auth/me` require Bearer authentication. Role and ownership checks are enforced by the server.
@@ -182,9 +188,21 @@ The collection and blank environment template are under `docs/postman/`. Import 
 
 The developer reported 69/69 requests passed in the original run, but screenshot review found discrepancies and missing evidence. Corrective screenshots verify several responses, while a genuine expired-token screenshot, `Retry-After` header evidence, current-session cleanup proof, some partial evidence, and screenshot redaction remain pending. The corrected 69/69 run is **not independently verified**. See [API test report](docs/API_TEST_REPORT.md) and [corrective testing guide](docs/CORRECTIVE_TESTING_GUIDE.md).
 
-## CodeZero development and review workflow
+## AI development experience — Code0
 
-CodeZero was used for user-led read-only review checkpoints during implementation. The project records Activities 1–5 and distinguishes CodeZero findings from Codex's independent source/test checks and changes. Activity 5 was reported as PASS WITH RECOMMENDATIONS; the later HTTP 413 issue was identified by Codex, not CodeZero. Review process and evidence status are in [CodeZero usage](docs/CODE0_USAGE.md). No unredacted review screenshots are linked from this landing page.
+I used the Code0 VS Code extension for user-led review checkpoints. I treated its recommendations as review input and checked decisions against the code and tests. Code0 did not edit the application or run the automated tests in Activities 1–4. Follow-up changes and test results are attributed separately in the [Code0 activity record](docs/CODE0_USAGE.md). The Phase 6.7.2 HTTP 413 defect and correction were identified and implemented by Codex, not Code0.
+
+### Specific tasks performed using Code0
+
+| Activity | Specific task | What the review covered and how its output was handled |
+| --- | --- | --- |
+| 1 | Mongoose Ticket schema review | Reviewed field types and validation, defaults and enums, timestamps, indexes, and ticket ID generation. The user accepted documentation-only comments; existing schema logic and index declarations were preserved. |
+| 2 | Authentication and security review | Reviewed employee-only registration, password handling, JWT verification, authorization, rate limiting, error responses, and test coverage. Code0's review was read-only; subsequent engineering decisions and hardening are recorded separately. |
+| 3 | Ticket API security review | Reviewed ownership and role enforcement, input validation and mass assignment, search and pagination, ticket lifecycle, and concurrency handling. Code0 did not implement the independently approved follow-up changes or run the tests. |
+| 4 | Ticket creation form and frontend validation review | Reviewed the React ticket form, client-side validation, duplicate-submission behavior, access-control presentation, and error handling. The review was read-only; Code0 did not implement the submission lock or run tests. |
+| 5 | Final application security and quality review | The developer reports a **PASS WITH RECOMMENDATIONS** outcome. The original Activity 5 report, prompt, and screenshots were not supplied in this workspace; the detailed independent assessment in the activity log is not attributed to Code0. |
+
+The activity log preserves accepted, rejected, deferred, and independently verified recommendations, including the distinction between Code0 review findings and later Codex changes.
 
 ## Known limitations
 
@@ -197,7 +215,7 @@ CodeZero was used for user-led read-only review checkpoints during implementatio
 - A request that never settles can leave the ticket form submission lock held; timeout and cancellation behavior is not implemented.
 - Atlas CRUD, index enforcement, and database-level concurrency remain unverified by the automated suite.
 
-These are known limitations or deferred checks, not confirmed security bypasses. Postman evidence and repository sensitive-information checks remain open; this repository is not yet certified safe to push.
+These are known limitations or deferred checks, not confirmed security bypasses. The developer-reported 69/69 Postman total is not independently verified as a corrected run. Phase 6 screenshots with unresolved evidence or redaction issues are excluded from the public submission; see the [API test report](docs/API_TEST_REPORT.md) for the remaining evidence gaps.
 
 ## Future enhancements
 
